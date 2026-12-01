@@ -2,14 +2,11 @@ services:
   # Base de Datos PostgreSQL
   db:
     image: postgres:15-alpine
-    container_name: testing_tool_db
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-testing_tool}
-    ports:
-      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -23,33 +20,40 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: testing_tool_backend
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
-    env_file:
-      - ./backend/.env
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@db:5432/testing_tool}
-    ports:
-      - "8000:8000"
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-testing_tool}}
+      ACCESS_SECRET: ${ACCESS_SECRET}
+      REFRESH_SECRET: ${REFRESH_SECRET}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SERVER: ${MAIL_SERVER:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Testing Tool}
+      MAIL_TLS: ${MAIL_TLS:-True}
+      MAIL_SSL: ${MAIL_SSL:-False}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      SUPPORT_TELEGRAM_CHAT_ID: ${SUPPORT_TELEGRAM_CHAT_ID:-}
+    expose:
+      - "8000"
     volumes:
-      - ./backend/uploads:/app/uploads
+      - uploads_data:/app/uploads
 
-  # Frontend React (Nginx)
+  # Frontend React (Nginx + Proxy inverso a /api y /uploads)
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: testing_tool_frontend
     restart: unless-stopped
     depends_on:
       - backend
     ports:
-      - "80:80"
-      - "5173:80"
+      - "${FRONTEND_PORT:-5173}:80"
 
 volumes:
   postgres_data:
-
+  uploads_data:
