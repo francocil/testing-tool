@@ -1,8 +1,11 @@
+import os
 from logging.config import fileConfig
 
 from alembic import context
+from dotenv import load_dotenv
+from sqlalchemy import create_engine, pool
 
-from sqlalchemy import engine_from_config, pool
+load_dotenv()
 
 from db.base import Base
 
@@ -38,10 +41,7 @@ import models.entorno
 
 config = context.config
 
-config.set_main_option(
-    "sqlalchemy.url",
-    "postgresql+psycopg2://postgres:P$assword@localhost:5432/testing_tool"
-)
+DATABASE_URL = os.getenv("DATABASE_URL") or config.get_main_option("sqlalchemy.url")
 
 target_metadata = Base.metadata
 
@@ -49,9 +49,8 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 def run_migrations_offline() -> None:
-    url = config.get_main_option("sqlalchemy.url")
     context.configure(
-        url=url,
+        url=DATABASE_URL,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -61,10 +60,8 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 def run_migrations_online() -> None:
-    section = config.get_section(config.config_ini_section) or {}
-    connectable = engine_from_config(
-        section,
-        prefix="sqlalchemy.",
+    connectable = create_engine(
+        DATABASE_URL,
         poolclass=pool.NullPool,
     )
 
