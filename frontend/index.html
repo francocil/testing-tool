@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Quality Assurance Tool</title>
+    <script>
+      // Forzar activación del corrector ortográfico del navegador en todos los campos
+      function aplicarSpellcheck(el) {
+        if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA")) {
+          el.spellcheck = true;
+          el.setAttribute("spellcheck", "true");
+          el.setAttribute("lang", "es");
+        }
+      }
+      document.addEventListener("focusin", function(e) {
+        aplicarSpellcheck(e.target);
+      }, true);
+      document.addEventListener("input", function(e) {
+        aplicarSpellcheck(e.target);
+      }, true);
+    </script>
+  </head>
+  <body spellcheck="true">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

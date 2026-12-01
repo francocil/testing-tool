@@ -1,0 +1,41 @@
+# Dependencias y entornos
+node_modules/
+venv/
+.venv/
+backend/venv/
+
+# Caches y compilados
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Builds y distribución
+dist/
+build/
+*.egg-info/
+
+# Variables de entorno y secretos
+.env
+backend/.env
+frontend/.env
+.env.local
+.env.*.local
+*.log
+
+# Carpeta local de respaldo (archivos de trabajo/dumps que no se suben al repo)
+_local_backup/
+
+# Archivos de subida locales pesados (se preserva la estructura de carpetas)
+backend/uploads/*
+!backend/uploads/.gitkeep
+!backend/uploads/**/.gitkeep
+
+# IDEs
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
