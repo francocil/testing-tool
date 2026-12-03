@@ -43,6 +43,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import DescriptionIcon from "@mui/icons-material/Description";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
 import ContentPasteIcon from "@mui/icons-material/ContentPaste";
+import TaskAltIcon from "@mui/icons-material/TaskAlt";
 import { useNavigate, useParams } from "react-router-dom";
 
 import {
@@ -52,7 +53,8 @@ import {
   ejecutarEjecucion,
   ejecutarSiguientePaso,
   registrarPasoManual,
-  subirEvidenciaPaso
+  subirEvidenciaPaso,
+  resolverEjecucion
 } from "../../api/ejecuciones";
 import usePermission from "/src/hooks/usePermission";
 
@@ -116,7 +118,14 @@ export default function CaseExecution() {
   const isDark = theme.palette.mode === "dark";
   const navigate = useNavigate();
   const { id: proyectoId, moduloId, casoId, ejecucionId: idDesdeURL } = useParams();
-  const { user } = usePermission();
+  const { user, can } = usePermission();
+  const puedeMarcarResuelto = can("ejecucion_marcar_resuelto");
+
+  // Modal de resolución por desarrollador
+  const [resolveModalOpen, setResolveModalOpen] = useState(false);
+  const [resolveComentario, setResolveComentario] = useState("");
+  const [resolveLoading, setResolveLoading] = useState(false);
+  const [resolveError, setResolveError] = useState("");
 
   const [ejecucion, setEjecucion] = useState(null);
   const [pasos, setPasos] = useState([]);
@@ -669,12 +678,44 @@ export default function CaseExecution() {
         </Button>
         <Typography variant="h5" fontWeight={700}>Ejecución del Caso #{casoId}</Typography>
         {ejecucion && <Chip label={(ejecucion.estado || "pendiente").toUpperCase()} color={getEstadoColor(ejecucion.estado)} />}
+        {ejecucion?.estado_resolucion === "resuelto_dev" && (
+          <Chip
+            icon={<TaskAltIcon />}
+            label="RESUELTO POR DEV · LISTO PARA RE-TEST"
+            color="success"
+            sx={{ fontWeight: 700 }}
+          />
+        )}
         {(runningAuto || runningStep || loading) && <CircularProgress size={24} />}
       </Stack>
 
       <Stack direction="row" spacing={2} sx={{ mb: 3, flexWrap: "wrap", gap: 2 }}>
         <Paper elevation={3} sx={{ p: 2, flex: 1, minWidth: 300, borderRadius: 3 }}>
-          <Typography variant="subtitle2" fontWeight={700} mb={1}>Resumen de Ejecución</Typography>
+          <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1} flexWrap="wrap" gap={1}>
+            <Typography variant="subtitle2" fontWeight={700}>Resumen de Ejecución</Typography>
+            {ejecucion?.estado === "finalizado" &&
+              (resumen.error > 0 ||
+                ["fail", "error", "manual_error", "fallo_assert", "error_tecnico"].includes(
+                  (ejecucion?.resultado_global || "").toLowerCase()
+                )) &&
+              puedeMarcarResuelto && (
+                <Button
+                  size="small"
+                  variant={ejecucion?.estado_resolucion === "resuelto_dev" ? "outlined" : "contained"}
+                  color="success"
+                  startIcon={<TaskAltIcon />}
+                  onClick={() => {
+                    setResolveComentario(ejecucion?.comentario_resolucion || "");
+                    setResolveError("");
+                    setResolveModalOpen(true);
+                  }}
+                >
+                  {ejecucion?.estado_resolucion === "resuelto_dev"
+                    ? "Editar Resolución"
+                    : "Marcar como Resuelto"}
+                </Button>
+              )}
+          </Stack>
           <Stack direction="row" spacing={4} flexWrap="wrap">
             <Box><Typography variant="caption">Pasos</Typography><Typography variant="h6">{resumen.total}</Typography></Box>
             <Box><Typography variant="caption" color="success.main">OK</Typography><Typography variant="h6" color="success.main">{resumen.ok}</Typography></Box>
@@ -682,6 +723,21 @@ export default function CaseExecution() {
             <Box><Typography variant="caption">ÉXITO</Typography><Typography variant="h6">{resumen.porcentaje}%</Typography></Box>
             <Box><Typography variant="caption">ACEPTACIÓN</Typography><Typography variant="h6" color="primary">{ejecucion?.porcentaje_aceptacion || 0}%</Typography></Box>
           </Stack>
+          {ejecucion?.estado_resolucion === "resuelto_dev" && (
+            <Alert severity="success" sx={{ mt: 1.5, py: 0.5 }}>
+              <Typography variant="body2" fontWeight={700}>
+                Resuelto por {ejecucion.resuelto_por_nombre || "Desarrollador"}
+                {ejecucion.fecha_resolucion
+                  ? ` · ${new Date(ejecucion.fecha_resolucion).toLocaleString("es-AR")}`
+                  : ""}
+              </Typography>
+              {ejecucion.comentario_resolucion && (
+                <Typography variant="body2" sx={{ mt: 0.3, whiteSpace: "pre-wrap" }}>
+                  {ejecucion.comentario_resolucion}
+                </Typography>
+              )}
+            </Alert>
+          )}
         </Paper>
 
         <Paper elevation={3} sx={{ p: 2, minWidth: 400, borderRadius: 3 }}>
@@ -1356,6 +1412,119 @@ export default function CaseExecution() {
         <DialogContent sx={{ p: 2, textAlign: "center" }}>
           {previewImagenSrc && <img src={previewImagenSrc} alt="Evidencia en tamaño completo" style={{ maxWidth: "100%", maxHeight: "75vh", borderRadius: 8, objectFit: "contain" }} />}
         </DialogContent>
+      </Dialog>
+
+      {/* MODAL RESOLUCIÓN POR DESARROLLADOR */}
+      <Dialog
+        open={resolveModalOpen}
+        onClose={() => !resolveLoading && setResolveModalOpen(false)}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <Stack direction="row" spacing={1} alignItems="center">
+            <TaskAltIcon color="success" />
+            <Typography variant="h6" fontWeight={700}>
+              Marcar Caso Fallido como Resuelto
+            </Typography>
+          </Stack>
+          <IconButton
+            size="small"
+            disabled={resolveLoading}
+            onClick={() => setResolveModalOpen(false)}
+          >
+            <CloseIcon />
+          </IconButton>
+        </DialogTitle>
+
+        <DialogContent dividers>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Indicá brevemente qué se corrigió para que el Tester sepa que esta ejecución está lista para re-testear.
+          </Typography>
+
+          {resolveError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {resolveError}
+            </Alert>
+          )}
+
+          <TextField
+            fullWidth
+            required
+            multiline
+            rows={4}
+            autoFocus
+            label="Comentario de Resolución"
+            placeholder="Ej: Corregida validación de montos en endpoint /ordenes. Desplegado en ambiente QA para re-test."
+            value={resolveComentario}
+            onChange={(e) => {
+              setResolveComentario(e.target.value);
+              if (resolveError) setResolveError("");
+            }}
+            disabled={resolveLoading}
+          />
+        </DialogContent>
+
+        <DialogActions sx={{ p: 2, px: 3, justifyContent: "space-between" }}>
+          <Box>
+            {ejecucion?.estado_resolucion === "resuelto_dev" && (
+              <Button
+                color="warning"
+                disabled={resolveLoading}
+                onClick={async () => {
+                  try {
+                    setResolveLoading(true);
+                    const updated = await resolverEjecucion(ejecucion.id, {
+                      comentario: "Reabierto a pendiente",
+                      estado_resolucion: "pendiente",
+                    });
+                    setEjecucion(updated);
+                    setResolveModalOpen(false);
+                  } catch (err) {
+                    setResolveError(err.response?.data?.detail || "No se pudo actualizar el estado.");
+                  } finally {
+                    setResolveLoading(false);
+                  }
+                }}
+              >
+                Volver a Pendiente
+              </Button>
+            )}
+          </Box>
+          <Stack direction="row" spacing={1}>
+            <Button onClick={() => setResolveModalOpen(false)} disabled={resolveLoading}>
+              Cancelar
+            </Button>
+            <Button
+              variant="contained"
+              color="success"
+              startIcon={resolveLoading ? <CircularProgress size={16} color="inherit" /> : <TaskAltIcon />}
+              disabled={resolveLoading || resolveComentario.trim().length < 3}
+              onClick={async () => {
+                if (resolveComentario.trim().length < 3) {
+                  setResolveError("Ingresá un comentario de al menos 3 caracteres.");
+                  return;
+                }
+                try {
+                  setResolveLoading(true);
+                  setResolveError("");
+                  const updated = await resolverEjecucion(ejecucion.id, {
+                    comentario: resolveComentario.trim(),
+                    estado_resolucion: "resuelto_dev",
+                  });
+                  setEjecucion(updated);
+                  setResolveModalOpen(false);
+                } catch (err) {
+                  setResolveError(err.response?.data?.detail || "Error al guardar la resolución.");
+                } finally {
+                  setResolveLoading(false);
+                }
+              }}
+            >
+              {resolveLoading ? "Guardando..." : "Confirmar Resuelto"}
+            </Button>
+          </Stack>
+        </DialogActions>
       </Dialog>
     </Box>
   );

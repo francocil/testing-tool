@@ -89,6 +89,18 @@ class Ejecucion(Base):
     caso_postcondiciones: Mapped[str | None] = mapped_column(Text)
 
     # -----------------------------
+    # Resolución por Desarrollador
+    # -----------------------------
+    estado_resolucion: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    comentario_resolucion: Mapped[str | None] = mapped_column(Text, nullable=True)
+    resuelto_por_usuario_id: Mapped[int | None] = mapped_column(
+        ForeignKey("usuario.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True
+    )
+    fecha_resolucion: Mapped[datetime | None] = mapped_column(TIMESTAMP, nullable=True)
+
+    # -----------------------------
     # Relaciones
     # -----------------------------
     caso: Mapped["CasoPrueba"] = relationship(
@@ -99,9 +111,20 @@ class Ejecucion(Base):
 
     usuario: Mapped["Usuario"] = relationship(
         "Usuario",
+        foreign_keys=[usuario_id],
         back_populates="ejecuciones",
         lazy="selectin"
     )
+
+    resuelto_por: Mapped["Usuario | None"] = relationship(
+        "Usuario",
+        foreign_keys=[resuelto_por_usuario_id],
+        lazy="selectin"
+    )
+
+    @property
+    def resuelto_por_nombre(self) -> str | None:
+        return self.resuelto_por.nombre if self.resuelto_por else None
 
     pasos: Mapped[list["EjecucionPaso"]] = relationship(
         "EjecucionPaso",

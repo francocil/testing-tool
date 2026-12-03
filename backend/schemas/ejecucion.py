@@ -34,6 +34,10 @@ class EjecucionUpdate(BaseModel):
     fecha_fin: Optional[datetime] = None
     activo: Optional[bool] = None
 
+class EjecucionResolucionRequest(BaseModel):
+    comentario: str = Field(..., min_length=3, max_length=2000)
+    estado_resolucion: str = Field(default="resuelto_dev")  # resuelto_dev | pendiente
+
 # ============================================================
 #  RESPONSE (DETALLE)
 # ============================================================
@@ -52,6 +56,13 @@ class EjecucionResponse(EjecucionBase):
     porcentaje_aceptacion: Optional[float] = None
     contexto: Dict[str, Any]
     entorno_id: Optional[int] = None
+
+    # Resolución por Desarrollador
+    estado_resolucion: Optional[str] = None
+    comentario_resolucion: Optional[str] = None
+    resuelto_por_usuario_id: Optional[int] = None
+    resuelto_por_nombre: Optional[str] = None
+    fecha_resolucion: Optional[datetime] = None
 
     # Snapshot del caso
     caso_version: int

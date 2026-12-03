@@ -80,6 +80,14 @@ export const eliminarEvidenciaPaso = async (ejecucionPasoId, evidenciaId) => {
   );
 };
 
+export const resolverEjecucion = async (ejecucionId, { comentario, estado_resolucion = "resuelto_dev" }) => {
+  const { data } = await api.post(`/ejecuciones/${ejecucionId}/resolver`, {
+    comentario,
+    estado_resolucion,
+  });
+  return data;
+};
+
 export const getTodasLasEjecuciones = async () => {
   const { data } = await api.get("/ejecuciones/");
   return data;

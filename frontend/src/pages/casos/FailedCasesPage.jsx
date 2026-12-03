@@ -37,6 +37,8 @@ import FolderIcon from "@mui/icons-material/Folder";
 import ViewModuleIcon from "@mui/icons-material/ViewModule";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import PersonIcon from "@mui/icons-material/Person";
+import TaskAltIcon from "@mui/icons-material/TaskAlt";
+import HourglassEmptyIcon from "@mui/icons-material/HourglassEmpty";
 
 import { getCasosFallidos } from "../../api/casosPrueba";
 import usePermission from "/src/hooks/usePermission";
@@ -92,6 +94,7 @@ export default function FailedCasesPage() {
   const [filtroProyecto, setFiltroProyecto] = useState("todos");
   const [filtroModulo, setFiltroModulo] = useState("todos");
   const [filtroEstado, setFiltroEstado] = useState("todos");
+  const [filtroResolucion, setFiltroResolucion] = useState("todos");
   const [misCasos, setMisCasos] = useState(true);
 
   // Paginación
@@ -173,9 +176,17 @@ export default function FailedCasesPage() {
         filtroEstado === "todos" ||
         c.estado?.toLowerCase() === filtroEstado.toLowerCase();
 
-      return matchTexto && matchProyecto && matchModulo && matchEstado;
+      // Resolución Dev
+      const estadoRes = c.ultima_ejecucion?.estado_resolucion || "pendiente";
+      const matchResolucion =
+        filtroResolucion === "todos" ||
+        (filtroResolucion === "resuelto_dev"
+          ? estadoRes === "resuelto_dev"
+          : estadoRes !== "resuelto_dev");
+
+      return matchTexto && matchProyecto && matchModulo && matchEstado && matchResolucion;
     });
-  }, [casos, filtroTexto, filtroProyecto, filtroModulo, filtroEstado]);
+  }, [casos, filtroTexto, filtroProyecto, filtroModulo, filtroEstado, filtroResolucion]);
 
   const paginatedCasos = useMemo(() => {
     const start = page * rowsPerPage;
@@ -452,6 +463,25 @@ export default function FailedCasesPage() {
             </TextField>
           </Grid>
 
+          {/* Filtro Resolución Dev */}
+          <Grid size={{ xs: 12, sm: 6, md: 2 }}>
+            <TextField
+              select
+              size="small"
+              fullWidth
+              label="Resolución Dev"
+              value={filtroResolucion}
+              onChange={(e) => {
+                setFiltroResolucion(e.target.value);
+                setPage(0);
+              }}
+            >
+              <MenuItem value="todos">Todas</MenuItem>
+              <MenuItem value="pendiente">Pendiente de Dev</MenuItem>
+              <MenuItem value="resuelto_dev">Resuelto (Re-test)</MenuItem>
+            </TextField>
+          </Grid>
+
           {/* Checkbox Mis Casos Asignados */}
           <Grid size={{ xs: 12, sm: 6, md: 1.5 }}>
             <FormControlLabel
@@ -524,6 +554,9 @@ export default function FailedCasesPage() {
                   </TableCell>
                   <TableCell>
                     <strong>Última Ejecución</strong>
+                  </TableCell>
+                  <TableCell align="center">
+                    <strong>Resolución Dev</strong>
                   </TableCell>
                   <TableCell align="center">
                     <strong>Aceptación</strong>
@@ -666,6 +699,49 @@ export default function FailedCasesPage() {
                             </Typography>
                           )}
                         </Stack>
+                      </TableCell>
+
+                      {/* RESOLUCIÓN DEV */}
+                      <TableCell align="center">
+                        {ultEjec?.estado_resolucion === "resuelto_dev" ? (
+                          <Tooltip
+                            arrow
+                            title={
+                              <Box sx={{ p: 0.5 }}>
+                                <Typography variant="caption" fontWeight={700} display="block">
+                                  Resuelto por: {ultEjec.resuelto_por_nombre || "Desarrollador"}
+                                </Typography>
+                                {ultEjec.fecha_resolucion && (
+                                  <Typography variant="caption" display="block" sx={{ opacity: 0.85, mb: 0.5 }}>
+                                    {new Date(ultEjec.fecha_resolucion).toLocaleString("es-AR")}
+                                  </Typography>
+                                )}
+                                {ultEjec.comentario_resolucion && (
+                                  <Typography variant="caption" display="block" sx={{ whiteSpace: "pre-wrap" }}>
+                                    {ultEjec.comentario_resolucion}
+                                  </Typography>
+                                )}
+                              </Box>
+                            }
+                          >
+                            <Chip
+                              size="small"
+                              color="success"
+                              icon={<TaskAltIcon fontSize="small" />}
+                              label="Resuelto (Re-test)"
+                              sx={{ fontWeight: 700, fontSize: "0.72rem" }}
+                            />
+                          </Tooltip>
+                        ) : (
+                          <Chip
+                            size="small"
+                            variant="outlined"
+                            color="warning"
+                            icon={<HourglassEmptyIcon fontSize="small" />}
+                            label="Pendiente"
+                            sx={{ fontWeight: 600, fontSize: "0.72rem" }}
+                          />
+                        )}
                       </TableCell>
 
                       {/* ACEPTACIÓN */}

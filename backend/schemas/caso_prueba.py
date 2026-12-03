@@ -104,6 +104,10 @@ class UltimaEjecucionFallida(BaseModel):
     porcentaje_aceptacion: Optional[float] = None
     pasos_totales: int = 0
     pasos_fallidos: int = 0
+    estado_resolucion: Optional[str] = None
+    comentario_resolucion: Optional[str] = None
+    resuelto_por_nombre: Optional[str] = None
+    fecha_resolucion: Optional[datetime] = None
 
     class Config:
         from_attributes = True

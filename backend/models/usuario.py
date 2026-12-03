@@ -119,6 +119,7 @@ class Usuario(Base):
 
     ejecuciones: Mapped[list["Ejecucion"]] = relationship(
         "Ejecucion",
+        foreign_keys="Ejecucion.usuario_id",
         back_populates="usuario",
         cascade="all, delete-orphan"
     )

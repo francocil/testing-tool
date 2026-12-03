@@ -1,3 +1,4 @@
+from datetime import datetime
 from fastapi import APIRouter, Depends, Response, HTTPException, Body, Header, Query, Request, status
 from sqlalchemy.orm import Session, joinedload
 from db.session import get_db
@@ -19,7 +20,7 @@ from services.motor_ejecucion import (
 )
 
 # Schemas Pydantic
-from schemas.ejecucion import EjecucionCreate, EjecucionUpdate, Ejecucion
+from schemas.ejecucion import EjecucionCreate, EjecucionUpdate, Ejecucion, EjecucionResolucionRequest
 from schemas.ejecucion_paso import ManualResult   # ✔ Schema para pasos manuales
 
 # Modelos SQLAlchemy
@@ -28,8 +29,10 @@ from models.ejecucion_paso import EjecucionPaso
 from models.paso import Paso
 from models.caso_prueba import CasoPrueba
 from models.parametro import Parametro
+from models.usuario import Usuario
 
-# Permisos
+# Permisos y autenticación
+from core.auth import get_current_user
 from core.permissions import require_permission
 
 router = APIRouter(prefix="/ejecuciones", tags=["Ejecuciones"])
@@ -103,6 +106,51 @@ def actualizar_ejecucion_endpoint(ejecucion_id: int, data: EjecucionUpdate, db: 
 def eliminar_ejecucion_endpoint(ejecucion_id: int, db: Session = Depends(get_db)):
     delete_ejecucion(db, ejecucion_id)
     return Response(status_code=204)
+
+# ============================================================
+# MARCAR EJECUCIÓN FALLIDA COMO RESUELTA POR DESARROLLADOR
+# ============================================================
+
+@router.post(
+    "/{ejecucion_id}/resolver",
+    response_model=Ejecucion,
+    dependencies=[Depends(require_permission("ejecucion_marcar_resuelto"))]
+)
+def resolver_ejecucion_endpoint(
+    ejecucion_id: int,
+    payload: EjecucionResolucionRequest,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    ejec = get_ejecucion(db, ejecucion_id)
+    if (ejec.estado or "").lower() != "finalizado":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Solo se puede marcar como resuelta una ejecución finalizada.",
+        )
+
+    estado_val = (payload.estado_resolucion or "resuelto_dev").strip().lower()
+    if estado_val not in ("resuelto_dev", "pendiente"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="estado_resolucion inválido. Valores permitidos: resuelto_dev, pendiente.",
+        )
+
+    comentario_limpio = (payload.comentario or "").strip()
+    if estado_val == "resuelto_dev" and len(comentario_limpio) < 3:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Debes ingresar un comentario explicando la resolución.",
+        )
+
+    ejec.estado_resolucion = estado_val
+    ejec.comentario_resolucion = comentario_limpio if estado_val == "resuelto_dev" else None
+    ejec.resuelto_por_usuario_id = current_user.id if estado_val == "resuelto_dev" else None
+    ejec.fecha_resolucion = datetime.utcnow() if estado_val == "resuelto_dev" else None
+
+    db.commit()
+    db.refresh(ejec)
+    return ejec
 
 # ============================================================
 # EJECUTAR EJECUCIÓN COMPLETA
