@@ -36,3 +36,13 @@ export const updateModulo = async (id, payload) => {
 export const deleteModulo = async (id) => {
   await api.delete(`/modulos/${id}`);
 };
+
+export const toggleModuloWorkingOn = async (id) => {
+  const { data } = await api.post(`/modulos/${id}/working-on`);
+  return data;
+};
+
+export const toggleModuloFinished = async (id) => {
+  const { data } = await api.post(`/modulos/${id}/finished`);
+  return data;
+};

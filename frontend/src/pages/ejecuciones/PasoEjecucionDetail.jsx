@@ -6,15 +6,56 @@
 import { useEffect, useState } from "react";
 import {
   Box,
+  Button,
   Typography,
   Paper,
   Divider,
   Stack,
   Chip,
+  IconButton,
+  Tooltip,
   useTheme,
 } from "@mui/material";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import CheckIcon from "@mui/icons-material/Check";
+import TerminalIcon from "@mui/icons-material/Terminal";
+import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import { useParams } from "react-router-dom";
 import axios from "../../api/axiosClient";
+import HelpGuideModal from "../../components/HelpGuideModal";
+import RequestConsoleModal from "../../components/common/RequestConsoleModal";
+import {
+  buildCurlCommand,
+  copyTextToClipboard,
+  hasNetworkRequest,
+} from "../../utils/curlBuilder";
+
+const AYUDA_PASO_EJECUCION = {
+  title: "Guía de Inspección Individual de Paso Ejecutado",
+  subtitle: "Revisión de evidencias, Request/Response HTTP, exportación cURL y consola en vivo",
+  icon: <TerminalIcon color="primary" fontSize="large" />,
+  data: {
+    significado:
+      "Esta pantalla muestra el detalle completo de la ejecución de un paso puntual: su estado final, evidencias visuales/observaciones manuales, la petición HTTP exacta enviada, la respuesta recibida y el resultado de las validaciones (Asserts).",
+    uso: [
+      "1. OBSERVACIÓN Y CAPTURAS: Si fue un paso manual, muestra la observación escrita por el tester y las capturas de pantalla adjuntas (incluidas las anotaciones visuales).",
+      "2. COPIAR cURL: En pasos API, presioná 'Copiar cURL' junto a Request Enviado para copiar la llamada exacta lista para terminal o Postman.",
+      "3. ABRIR CONSOLA: Abre la Consola de Reproducción API precargada con el método, URL, headers y body de este paso para modificarlos y re-ejecutar en vivo sin salir de la herramienta (requiere permiso 'api_probar')."
+    ],
+    donde: [
+      "Diagnóstico forense de un paso puntual que falló durante una corrida.",
+      "Verificación rápida del desarrollador luego de aplicar un fix en el endpoint."
+    ],
+    ejemplos: [
+      {
+        titulo: "Depurar endpoint fallido",
+        categoria: "CONSOLA API",
+        valor: "Request Enviado → Abrir Consola → Re-ejecutar",
+        desc: "Permite validar en el acto si el servidor ya devuelve HTTP 200 antes de relanzar todo el caso de prueba."
+      }
+    ]
+  }
+};
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1"
@@ -30,6 +71,9 @@ export default function PasoEjecucionDetail() {
   const [responseInfo, setResponseInfo] = useState(null);
   const [asserts, setAsserts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [openHelpGuide, setOpenHelpGuide] = useState(false);
+  const [consoleModalOpen, setConsoleModalOpen] = useState(false);
+  const [curlCopied, setCurlCopied] = useState(false);
 
   // ------------------------------------------------------------
   // Cargar datos del paso ejecutado
@@ -75,9 +119,21 @@ export default function PasoEjecucionDetail() {
 
   return (
     <Box p={3}>
-      <Typography variant="h5" sx={{ mb: 2, fontWeight: 700 }}>
-        Resultado del Paso {paso?.orden ?? ""}
-      </Typography>
+      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 2 }}>
+        <Typography variant="h5" sx={{ fontWeight: 700 }}>
+          Resultado del Paso {paso?.orden ?? ""}
+        </Typography>
+        <Tooltip title="Guía y Ayuda: Inspección de Paso, cURL y Consola API">
+          <IconButton
+            color="primary"
+            size="small"
+            onClick={() => setOpenHelpGuide(true)}
+            sx={{ bgcolor: "rgba(0,92,162,0.08)" }}
+          >
+            <HelpOutlineIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      </Stack>
 
       {/* INFORMACIÓN GENERAL */}
       <Paper sx={{ p: 3, mb: 3, borderRadius: 3 }}>
@@ -153,7 +209,41 @@ export default function PasoEjecucionDetail() {
       {/* REQUEST ENVIADO */}
       {requestInfo && (
         <Paper sx={{ p: 3, mb: 3, borderRadius: 3 }}>
-          <Typography variant="h6" fontWeight={700}>Request Enviado</Typography>
+          <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1}>
+            <Typography variant="h6" fontWeight={700}>Request Enviado</Typography>
+            {hasNetworkRequest(requestInfo) && (
+              <Stack direction="row" spacing={1}>
+                <Tooltip title="Copiar petición como comando cURL para Terminal o Postman">
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color={curlCopied ? "success" : "primary"}
+                    startIcon={curlCopied ? <CheckIcon fontSize="small" /> : <ContentCopyIcon fontSize="small" />}
+                    onClick={async () => {
+                      const ok = await copyTextToClipboard(buildCurlCommand(requestInfo));
+                      if (ok) {
+                        setCurlCopied(true);
+                        setTimeout(() => setCurlCopied(false), 2000);
+                      }
+                    }}
+                  >
+                    {curlCopied ? "¡Copiado!" : "Copiar cURL"}
+                  </Button>
+                </Tooltip>
+                <Tooltip title="Abrir Consola API precargada para editar y re-ejecutar este request">
+                  <Button
+                    size="small"
+                    variant="contained"
+                    color="primary"
+                    startIcon={<TerminalIcon fontSize="small" />}
+                    onClick={() => setConsoleModalOpen(true)}
+                  >
+                    Abrir Consola
+                  </Button>
+                </Tooltip>
+              </Stack>
+            )}
+          </Stack>
           <Divider sx={{ my: 1.5 }} />
           <Typography><strong>Método:</strong> {requestInfo.method}</Typography>
           <Typography><strong>URL:</strong> {requestInfo.url}</Typography>
@@ -228,6 +318,22 @@ export default function PasoEjecucionDetail() {
           })
         )}
       </Paper>
+
+      <RequestConsoleModal
+        open={consoleModalOpen}
+        requestJson={requestInfo}
+        pasoNombre={paso?.nombre || `Paso #${paso?.orden ?? ""}`}
+        onClose={() => setConsoleModalOpen(false)}
+      />
+
+      <HelpGuideModal
+        open={openHelpGuide}
+        onClose={() => setOpenHelpGuide(false)}
+        title={AYUDA_PASO_EJECUCION.title}
+        subtitle={AYUDA_PASO_EJECUCION.subtitle}
+        icon={AYUDA_PASO_EJECUCION.icon}
+        data={AYUDA_PASO_EJECUCION.data}
+      />
     </Box>
   );
 }

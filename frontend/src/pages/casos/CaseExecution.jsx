@@ -44,6 +44,11 @@ import DescriptionIcon from "@mui/icons-material/Description";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
 import ContentPasteIcon from "@mui/icons-material/ContentPaste";
 import TaskAltIcon from "@mui/icons-material/TaskAlt";
+import EditIcon from "@mui/icons-material/Edit";
+import TerminalIcon from "@mui/icons-material/Terminal";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import CheckIcon from "@mui/icons-material/Check";
+import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import { useNavigate, useParams } from "react-router-dom";
 
 import {
@@ -57,6 +62,48 @@ import {
   resolverEjecucion
 } from "../../api/ejecuciones";
 import usePermission from "/src/hooks/usePermission";
+import HelpGuideModal from "../../components/HelpGuideModal";
+import ImageAnnotatorModal from "../../components/common/ImageAnnotatorModal";
+import RequestConsoleModal from "../../components/common/RequestConsoleModal";
+import {
+  buildCurlCommand,
+  copyTextToClipboard,
+  hasNetworkRequest,
+} from "../../utils/curlBuilder";
+
+const AYUDA_EJECUCION_CASO = {
+  title: "Guía de Ejecución de Caso de Prueba e Inspección Técnica",
+  subtitle: "Ejecución automática/manual, anotación de capturas, consola API (cURL) y resolución por desarrollador",
+  icon: <PlayArrowIcon color="primary" fontSize="large" />,
+  data: {
+    significado:
+      "Esta pantalla controla la ejecución en vivo e inspección técnica de un Caso de Prueba. Permite correr pasos automáticos y manuales, adjuntar y anotar capturas de pantalla, reproducir llamadas API en consola y coordinar la resolución entre QA y Desarrollo.",
+    uso: [
+      "1. CONTROLES DEL MOTOR: Usá 'Ejecutar Completo' para correr todos los pasos secuenciales, 'Paso a Paso' para avanzar uno por uno, o 'Nueva Ejecución' cuando la corrida ya finalizó.",
+      "2. EVIDENCIA EN PASOS MANUALES + ANOTADOR: Al marcar un paso manual como EXITOSO o FALLIDO podés seleccionar una imagen, pegarla con Ctrl+V / Win+V o arrastrarla. Una vez cargada, usá '✏️ Anotar Imagen' para dibujar recuadros, flechas o trazos rojos señalando el error exacto antes de guardar.",
+      "3. COPIAR cURL Y CONSOLA API: En pasos API con datos de red, junto a 'REQUEST ENVIADO' tenés 'Copiar cURL' (listo para Postman/Terminal) y 'Abrir Consola' para editar headers/body y re-ejecutar el endpoint en vivo desde esta misma pantalla (requiere permiso 'api_probar').",
+      "4. RESOLUCIÓN POR DESARROLLADOR: En ejecuciones finalizadas con fallos, los usuarios con permiso 'ejecucion_marcar_resuelto' ven el botón 'Marcar como Resuelto' dentro de Resumen de Ejecución para dejar el comentario de corrección y avisar al Tester (Listo para Re-test)."
+    ],
+    donde: [
+      "Ejecución de QA: Para validar casos paso a paso y documentar fallas con evidencia visual anotada.",
+      "Depuración de Desarrollo: Para inspeccionar el fallo, reproducir el request en la Consola API y marcar el caso como resuelto."
+    ],
+    ejemplos: [
+      {
+        titulo: "Señalar error visual sin abrir Paint",
+        categoria: "EVIDENCIA",
+        valor: "Win+Shift+S → Ctrl+V → Anotar Imagen",
+        desc: "Pegás la captura directo en el modal, dibujás un recuadro o flecha roja sobre el campo fallido y guardás."
+      },
+      {
+        titulo: "Reproducir fallo de API en 1 clic",
+        categoria: "CONSOLA API",
+        valor: "REQUEST ENVIADO → Abrir Consola / Copiar cURL",
+        desc: "Te permite re-ejecutar la petición exacta con sus headers y body sin salir de la herramienta."
+      }
+    ]
+  }
+};
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1"
@@ -126,6 +173,12 @@ export default function CaseExecution() {
   const [resolveComentario, setResolveComentario] = useState("");
   const [resolveLoading, setResolveLoading] = useState(false);
   const [resolveError, setResolveError] = useState("");
+
+  // Ayuda contextual, Anotador de capturas y Consola API
+  const [openHelpGuide, setOpenHelpGuide] = useState(false);
+  const [annotatorOpen, setAnnotatorOpen] = useState(false);
+  const [consoleModalOpen, setConsoleModalOpen] = useState(false);
+  const [curlCopied, setCurlCopied] = useState(false);
 
   const [ejecucion, setEjecucion] = useState(null);
   const [pasos, setPasos] = useState([]);
@@ -620,50 +673,85 @@ export default function CaseExecution() {
     setManualPreviewUrl(URL.createObjectURL(file));
   };
 
-  const handlePegarCaptura = async () => {
-    try {
-      if (navigator.clipboard?.read) {
-        const items = await navigator.clipboard.read();
-        for (const item of items) {
-          const imageType = item.types.find((t) => t.startsWith("image/"));
-          if (imageType) {
-            const blob = await item.getType(imageType);
-            procesarBlobImagen(blob);
-            return;
-          }
+  const pasteZoneRef = useRef(null);
+  const [pasteHint, setPasteHint] = useState("");
+
+  const extraerImagenDeClipboardData = (clipboardData) => {
+    if (!clipboardData) return null;
+    if (clipboardData.files && clipboardData.files.length > 0) {
+      for (let i = 0; i < clipboardData.files.length; i++) {
+        const file = clipboardData.files[i];
+        if (file && (!file.type || file.type.startsWith("image/"))) {
+          return file;
         }
       }
-      alert(
-        "No se detectó ninguna imagen en el portapapeles.\nCopie primero una captura de pantalla (ej: Win + Shift + S o Impr Pant) y vuelva a hacer clic aquí o presione Ctrl+V."
+    }
+    if (clipboardData.items && clipboardData.items.length > 0) {
+      for (let i = 0; i < clipboardData.items.length; i++) {
+        const item = clipboardData.items[i];
+        if (item.kind === "file" && (!item.type || item.type.startsWith("image/"))) {
+          const blob = item.getAsFile();
+          if (blob) return blob;
+        }
+      }
+    }
+    return null;
+  };
+
+  const handlePegarCaptura = async () => {
+    setPasteHint("");
+    if (!navigator.clipboard?.read) {
+      if (pasteZoneRef.current) {
+        pasteZoneRef.current.focus();
+      }
+      setPasteHint(
+        "Listo para pegar: presioná Ctrl + V ahora (en sitios HTTP por IP el navegador no permite lectura automática por botón, pero sí Ctrl + V / Win + V)."
       );
+      return;
+    }
+
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const imageType = item.types.find((t) => t.startsWith("image/"));
+        if (imageType) {
+          const blob = await item.getType(imageType);
+          procesarBlobImagen(blob);
+          setPasteHint("");
+          return;
+        }
+      }
+      setPasteHint(
+        "No se detectó una imagen en el portapapeles. Tomá la captura (Win + Shift + S) y presioná Ctrl + V aquí."
+      );
+      if (pasteZoneRef.current) pasteZoneRef.current.focus();
     } catch (err) {
       console.warn("Clipboard read error:", err);
-      alert(
-        "El navegador restringió el acceso directo al portapapeles.\nPor favor, presione Ctrl + V directamente dentro de esta ventana para pegar su captura."
+      if (pasteZoneRef.current) pasteZoneRef.current.focus();
+      setPasteHint(
+        "El navegador restringió el acceso directo al portapapeles. Presioná Ctrl + V ahora para pegar tu captura."
       );
     }
   };
 
   useEffect(() => {
-    if (!manualModalOpen) return;
+    if (!manualModalOpen) {
+      setPasteHint("");
+      return;
+    }
 
-    const handleWindowPaste = (e) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].type.indexOf("image") !== -1) {
-          const blob = items[i].getAsFile();
-          if (blob) {
-            procesarBlobImagen(blob);
-            e.preventDefault();
-            break;
-          }
-        }
+    const handleDocumentPaste = (e) => {
+      const blob = extraerImagenDeClipboardData(e.clipboardData);
+      if (blob) {
+        procesarBlobImagen(blob);
+        setPasteHint("");
+        e.preventDefault();
+        e.stopPropagation();
       }
     };
 
-    window.addEventListener("paste", handleWindowPaste);
-    return () => window.removeEventListener("paste", handleWindowPaste);
+    document.addEventListener("paste", handleDocumentPaste, true);
+    return () => document.removeEventListener("paste", handleDocumentPaste, true);
   }, [manualModalOpen, pasosOrdenados, manualEjecucionPasoId, manualPasoTarget, selectedPaso]);
 
   return (
@@ -677,6 +765,16 @@ export default function CaseExecution() {
           Volver
         </Button>
         <Typography variant="h5" fontWeight={700}>Ejecución del Caso #{casoId}</Typography>
+        <Tooltip title="Guía y Ayuda: Ejecución, Anotación de Capturas y Consola API">
+          <IconButton
+            color="primary"
+            size="small"
+            onClick={() => setOpenHelpGuide(true)}
+            sx={{ bgcolor: "rgba(0,92,162,0.08)" }}
+          >
+            <HelpOutlineIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
         {ejecucion && <Chip label={(ejecucion.estado || "pendiente").toUpperCase()} color={getEstadoColor(ejecucion.estado)} />}
         {ejecucion?.estado_resolucion === "resuelto_dev" && (
           <Chip
@@ -976,9 +1074,46 @@ export default function CaseExecution() {
 
           <Grid container spacing={2} sx={{ mb: 3 }}>
             <Grid item xs={12} md={6}>
-              <Typography variant="caption" color="primary" fontWeight={700}>
-                REQUEST ENVIADO
-              </Typography>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1}>
+                <Typography variant="caption" color="primary" fontWeight={700}>
+                  REQUEST ENVIADO
+                </Typography>
+                {hasNetworkRequest(selectedPaso.request_json) && (
+                  <Stack direction="row" spacing={1}>
+                    <Tooltip title="Copiar petición como comando cURL para Terminal o Postman">
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color={curlCopied ? "success" : "primary"}
+                        startIcon={curlCopied ? <CheckIcon fontSize="small" /> : <ContentCopyIcon fontSize="small" />}
+                        sx={{ py: 0.2, px: 1, fontSize: "0.72rem", textTransform: "none" }}
+                        onClick={async () => {
+                          const cmd = buildCurlCommand(selectedPaso.request_json);
+                          const ok = await copyTextToClipboard(cmd);
+                          if (ok) {
+                            setCurlCopied(true);
+                            setTimeout(() => setCurlCopied(false), 2000);
+                          }
+                        }}
+                      >
+                        {curlCopied ? "¡Copiado!" : "Copiar cURL"}
+                      </Button>
+                    </Tooltip>
+                    <Tooltip title="Abrir Consola API precargada para editar y re-ejecutar este request">
+                      <Button
+                        size="small"
+                        variant="contained"
+                        color="primary"
+                        startIcon={<TerminalIcon fontSize="small" />}
+                        sx={{ py: 0.2, px: 1, fontSize: "0.72rem", textTransform: "none" }}
+                        onClick={() => setConsoleModalOpen(true)}
+                      >
+                        Abrir Consola
+                      </Button>
+                    </Tooltip>
+                  </Stack>
+                )}
+              </Stack>
               {(() => {
                 const requestString =
                   prettyJson(selectedPaso.request_json) ||
@@ -1342,14 +1477,76 @@ export default function CaseExecution() {
                   </Button>
                 </Tooltip>
                 {manualFile && (
-                  <Chip
-                    label={manualFile.name}
-                    color="success"
-                    size="small"
-                    onDelete={manualSubmitting ? undefined : handleRemoveManualFile}
-                  />
+                  <>
+                    <Chip
+                      label={manualFile.name}
+                      color="success"
+                      size="small"
+                      onDelete={manualSubmitting ? undefined : handleRemoveManualFile}
+                    />
+                    <Tooltip title="Dibujar recuadros, flechas o trazos sobre la captura antes de guardarla">
+                      <Button
+                        variant="outlined"
+                        color="warning"
+                        size="small"
+                        startIcon={<EditIcon fontSize="small" />}
+                        disabled={manualSubmitting}
+                        onClick={() => setAnnotatorOpen(true)}
+                      >
+                        Anotar Imagen
+                      </Button>
+                    </Tooltip>
+                  </>
                 )}
               </Stack>
+
+              <Box
+                ref={pasteZoneRef}
+                tabIndex={0}
+                onPaste={(e) => {
+                  const blob = extraerImagenDeClipboardData(e.clipboardData);
+                  if (blob) {
+                    procesarBlobImagen(blob);
+                    setPasteHint("");
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }
+                }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const file = e.dataTransfer?.files?.[0];
+                  if (file && file.type.startsWith("image/")) {
+                    procesarBlobImagen(file);
+                    setPasteHint("");
+                  }
+                }}
+                sx={{
+                  mt: 1.5,
+                  p: 1.2,
+                  borderRadius: 1.5,
+                  border: "1px dashed",
+                  borderColor: pasteHint ? "warning.main" : "divider",
+                  bgcolor: pasteHint
+                    ? isDark
+                      ? "rgba(237, 108, 2, 0.12)"
+                      : "rgba(237, 108, 2, 0.06)"
+                    : "transparent",
+                  textAlign: "center",
+                  cursor: "pointer",
+                  outline: "none",
+                  "&:focus": {
+                    borderColor: "primary.main",
+                    boxShadow: (theme) => `0 0 0 2px ${theme.palette.primary.main}33`,
+                  },
+                }}
+                onClick={() => pasteZoneRef.current?.focus()}
+              >
+                <Typography variant="caption" color={pasteHint ? "warning.main" : "text.secondary"} fontWeight={pasteHint ? 600 : 400}>
+                  {pasteHint || "También podés hacer clic aquí y presionar Ctrl + V (o arrastrar una imagen)"}
+                </Typography>
+              </Box>
+
               {manualPreviewUrl && (
                 <Box sx={{ mt: 1.5 }}>
                   <img src={manualPreviewUrl} alt="Vista previa local" style={{ maxWidth: "100%", maxHeight: 140, borderRadius: 6, objectFit: "contain" }} />
@@ -1526,6 +1723,38 @@ export default function CaseExecution() {
           </Stack>
         </DialogActions>
       </Dialog>
+
+      {/* ANOTADOR DE CAPTURAS DE PANTALLA */}
+      <ImageAnnotatorModal
+        open={annotatorOpen}
+        imageUrl={manualPreviewUrl}
+        fileName={manualFile?.name || "evidencia.png"}
+        onClose={() => setAnnotatorOpen(false)}
+        onSave={(annotatedFile) => {
+          if (manualPreviewUrl) URL.revokeObjectURL(manualPreviewUrl);
+          setManualFile(annotatedFile);
+          setManualPreviewUrl(URL.createObjectURL(annotatedFile));
+          setAnnotatorOpen(false);
+        }}
+      />
+
+      {/* CONSOLA DE REPRODUCCIÓN API */}
+      <RequestConsoleModal
+        open={consoleModalOpen}
+        requestJson={selectedPaso?.request_json}
+        pasoNombre={selectedPaso?.paso_nombre || ""}
+        onClose={() => setConsoleModalOpen(false)}
+      />
+
+      {/* MODAL DE AYUDA CONTEXTUAL */}
+      <HelpGuideModal
+        open={openHelpGuide}
+        onClose={() => setOpenHelpGuide(false)}
+        title={AYUDA_EJECUCION_CASO.title}
+        subtitle={AYUDA_EJECUCION_CASO.subtitle}
+        icon={AYUDA_EJECUCION_CASO.icon}
+        data={AYUDA_EJECUCION_CASO.data}
+      />
     </Box>
   );
 }

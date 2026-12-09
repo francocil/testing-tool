@@ -57,8 +57,8 @@ export default function GlobalSpellcheckAssistant() {
     overlay.style.letterSpacing = style.letterSpacing;
     overlay.style.whiteSpace = el.tagName === "TEXTAREA" ? "pre-wrap" : "pre";
     overlay.style.overflowWrap = "break-word";
-    overlay.style.scrollTop = `${el.scrollTop}px`;
-    overlay.style.scrollLeft = `${el.scrollLeft}px`;
+    overlay.scrollTop = el.scrollTop;
+    overlay.scrollLeft = el.scrollLeft;
 
     const val = el.value || "";
     // Escapar HTML seguro
@@ -234,7 +234,7 @@ export default function GlobalSpellcheckAssistant() {
           pointerEvents: "none",
           boxSizing: "border-box",
           color: "transparent",
-          zIndex: 10,
+          zIndex: 99990,
           overflow: "hidden",
         }}
       />

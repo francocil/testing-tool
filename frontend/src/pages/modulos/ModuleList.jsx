@@ -15,9 +15,60 @@ import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import GroupIcon from "@mui/icons-material/Group";
 import CloseIcon from "@mui/icons-material/Close";
+import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
+import PersonIcon from "@mui/icons-material/Person";
+import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import ModuleAssignmentEditor from "./components/ModuleAssignmentEditor";
-import { getModulosPorProyecto, deleteModulo } from "../../api/modulos";
+import HelpGuideModal from "../../components/HelpGuideModal";
+import {
+    getModulosPorProyecto,
+    deleteModulo,
+    toggleModuloWorkingOn,
+    toggleModuloFinished,
+} from "../../api/modulos";
 import usePermission from "/src/hooks/usePermission";
+
+const AYUDA_MODULOS_GRILLA = {
+    title: "Guía de Módulos del Proyecto y Acciones de la Grilla",
+    subtitle: "Significado de columnas, estados operativos (Working On / Finished), filtros y botones de acción",
+    icon: <LayersIcon color="primary" fontSize="large" />,
+    data: {
+        significado: (
+            <Box sx={{ typography: "body2", lineHeight: 1.7 }}>
+                La <strong>Grilla de Módulos del Proyecto</strong> organiza las distintas pantallas, secciones o servicios que componen el sistema bajo prueba.
+                <br /><br />
+                Desde aquí podés supervisar la cobertura de casos de prueba de cada módulo, coordinar quién está trabajando activamente en él (<strong>Working On</strong>) y señalar cuándo finalizó su validación (<strong>Finished</strong>).
+            </Box>
+        ),
+        uso: [
+            "1. FILTROS SUPERIORES: Permite buscar por nombre o descripción, filtrar por 'Mis módulos' (solo los asignados a tu usuario), y acotar por tipo de Interfaz (Pantalla, API, etc.) y GUI (Web, Mobile, etc.).",
+            "2. COBERTURA DE CASOS (Casos Activos / Casos Inactivos / Total Casos): Muestra mediante badges verde (activos), rojo (inactivos) y celeste (total) cuántos casos de prueba tiene diseñados cada módulo.",
+            "3. WORKING ON (Ícono silueta de usuario): Indica quién está trabajando actualmente en el módulo. Sin marcar muestra solo el borde de la silueta; al activarlo se rellena en color #84CFED. Al pasar el mouse muestra qué usuario lo activó. Requiere estar previamente asignado al módulo, y solo quien lo activó o un Administrador puede liberarlo.",
+            "4. FINISHED (Ícono tilde circular): Indica que el trabajo/validación del módulo fue terminado. Sigue exactamente las mismas reglas que Working On: requiere asignación previa al módulo, muestra en el tooltip quién lo finalizó, y solo quien lo marcó o un Administrador puede revertirlo.",
+            "5. ACCIONES DE LA FILA: 👥 Usuarios Asignados (gestiona quién participa en el módulo), 👁 Ver Detalle (abre el módulo y sus casos de prueba), ✏️ Editar configuración y 🗑️ Eliminar módulo (sujetos a permisos)."
+        ],
+        donde: [
+            "Coordinación diaria de QA y Desarrollo: Evita que dos personas trabajen a la vez sobre el mismo módulo sin saberlo usando 'Working On'.",
+            "Seguimiento de avance del sprint o release: Permite identificar de un vistazo qué módulos ya están marcados como 'Finished' y cuántos casos activos cubren cada uno."
+        ],
+        ejemplos: [
+            {
+                titulo: "Tomar un módulo para trabajar",
+                categoria: "WORKING ON",
+                valor: "Silueta borde → Fondo #84CFED",
+                desc: "Primero asegurate de estar asignado en '👥 Usuarios Asignados'; luego hacé clic en el ícono de 'Working On' para avisar al equipo que estás trabajando en ese módulo."
+            },
+            {
+                titulo: "Marcar módulo como terminado",
+                categoria: "FINISHED",
+                valor: "Tilde borde → Tilde verde relleno",
+                desc: "Cuando termines las pruebas o correcciones del módulo, activá 'Finished'. Al pasar el mouse, el equipo verá tu nombre como responsable del cierre."
+            }
+        ]
+    }
+};
 
 const ModuleList = ({ proyectoId }) => {
     const [modulos, setModulos] = useState([]);
@@ -28,8 +79,48 @@ const ModuleList = ({ proyectoId }) => {
     const [filtroInterfaz, setFiltroInterfaz] = useState("");
     const [filtroGUI, setFiltroGUI] = useState("");
     const navigate = useNavigate();
-    const { can, user } = usePermission();
+    const { can, user, hasRole } = usePermission();
+    const esAdmin = hasRole("ADMINISTRADOR");
     const [misModulos, setMisModulos] = useState(true);
+    const [togglingWorkingId, setTogglingWorkingId] = useState(null);
+    const [togglingFinishedId, setTogglingFinishedId] = useState(null);
+    const [openHelpGuide, setOpenHelpGuide] = useState(false);
+
+    const handleToggleWorkingOn = async (e, modulo) => {
+        e.stopPropagation();
+        try {
+            setTogglingWorkingId(modulo.id);
+            const updated = await toggleModuloWorkingOn(modulo.id);
+            setModulos((prev) =>
+                prev.map((item) => (item.id === modulo.id ? { ...item, ...updated } : item))
+            );
+        } catch (err) {
+            const msg =
+                err.response?.data?.detail ||
+                "No se pudo actualizar el estado 'Working On' del módulo.";
+            alert(msg);
+        } finally {
+            setTogglingWorkingId(null);
+        }
+    };
+
+    const handleToggleFinished = async (e, modulo) => {
+        e.stopPropagation();
+        try {
+            setTogglingFinishedId(modulo.id);
+            const updated = await toggleModuloFinished(modulo.id);
+            setModulos((prev) =>
+                prev.map((item) => (item.id === modulo.id ? { ...item, ...updated } : item))
+            );
+        } catch (err) {
+            const msg =
+                err.response?.data?.detail ||
+                "No se pudo actualizar el estado 'Finished' del módulo.";
+            alert(msg);
+        } finally {
+            setTogglingFinishedId(null);
+        }
+    };
 
     const loadData = async () => {
         const data = await getModulosPorProyecto(proyectoId);
@@ -168,11 +259,38 @@ const ModuleList = ({ proyectoId }) => {
         }}>
             <Box sx={{ p: 2, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <Typography variant="h6" sx={{ fontWeight: 600 }}>Módulos</Typography>
-                {can("modulo_crear") && (
-                    <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate(`/proyectos/${proyectoId}/modulos/crear`)}>
-                        Nuevo Módulo
-                    </Button>
-                )}
+                <Stack direction="row" spacing={1.5} alignItems="center">
+                    <Tooltip title="Guía y Ayuda: Columnas, estados y acciones de la grilla de Módulos">
+                        <IconButton
+                            color="primary"
+                            onClick={() => setOpenHelpGuide(true)}
+                            sx={{
+                                bgcolor: (theme) =>
+                                    theme.palette.mode === "dark"
+                                        ? "rgba(255,255,255,0.06)"
+                                        : "rgba(0,92,162,0.08)",
+                                border: (theme) =>
+                                    theme.palette.mode === "dark"
+                                        ? "1px solid rgba(255,255,255,0.12)"
+                                        : "1px solid rgba(0,92,162,0.2)",
+                                "&:hover": {
+                                    bgcolor: (theme) =>
+                                        theme.palette.mode === "dark"
+                                            ? "rgba(255,255,255,0.12)"
+                                            : "rgba(0,92,162,0.15)",
+                                },
+                            }}
+                        >
+                            <HelpOutlineIcon fontSize="small" />
+                        </IconButton>
+                    </Tooltip>
+
+                    {can("modulo_crear") && (
+                        <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate(`/proyectos/${proyectoId}/modulos/crear`)}>
+                            Nuevo Módulo
+                        </Button>
+                    )}
+                </Stack>
             </Box>
 
             <Table>
@@ -185,6 +303,8 @@ const ModuleList = ({ proyectoId }) => {
                         <TableCell align="center"><strong>Casos Activos</strong></TableCell>
                         <TableCell align="center"><strong>Casos Inactivos</strong></TableCell>
                         <TableCell align="center"><strong>Total Casos</strong></TableCell>
+                        <TableCell align="center"><strong>Working On</strong></TableCell>
+                        <TableCell align="center"><strong>Finished</strong></TableCell>
                         <TableCell align="right"><strong>Acciones</strong></TableCell>
                     </TableRow>
                 </TableHead>
@@ -239,6 +359,148 @@ const ModuleList = ({ proyectoId }) => {
                                         sx={{ fontWeight: 600, minWidth: 38, height: 24 }}
                                     />
                                 </Tooltip>
+                            </TableCell>
+                            <TableCell align="center" onClick={(e) => e.stopPropagation()}>
+                                {(() => {
+                                    const activo = Boolean(m.is_working_on);
+                                    const esAsignado =
+                                        m.responsable_id === user?.id ||
+                                        Boolean(m.usuarios_relacion?.some((u) => (u.usuario_id || u.usuario?.id) === user?.id));
+                                    const esQuienActivo = activo && m.working_on_user_id === user?.id;
+                                    const puedeCambiar = activo ? (esQuienActivo || esAdmin) : esAsignado;
+
+                                    let tooltipText = "";
+                                    if (activo) {
+                                        const nombreTrabajando = m.working_on_user_nombre || "Usuario asignado";
+                                        tooltipText = puedeCambiar
+                                            ? `Trabajando: ${nombreTrabajando} (Clic para desactivar)`
+                                            : `Trabajando: ${nombreTrabajando} (Solo ${nombreTrabajando} o un Administrador puede cambiarlo)`;
+                                    } else {
+                                        tooltipText = esAsignado
+                                            ? "Marcar que estoy trabajando en este módulo (Working On)"
+                                            : "Debés estar asignado a este módulo previamente para activar 'Working On'";
+                                    }
+
+                                    return (
+                                        <Tooltip title={tooltipText} arrow>
+                                            <span>
+                                                <IconButton
+                                                    size="small"
+                                                    disabled={!puedeCambiar || togglingWorkingId === m.id}
+                                                    onClick={(e) => handleToggleWorkingOn(e, m)}
+                                                    sx={{
+                                                        width: 34,
+                                                        height: 34,
+                                                        borderRadius: "50%",
+                                                        backgroundColor: activo ? "#84CFED" : "transparent",
+                                                        border: activo
+                                                            ? "1.5px solid #84CFED"
+                                                            : (theme) =>
+                                                                `1.5px solid ${
+                                                                    theme.palette.mode === "dark"
+                                                                        ? "rgba(255,255,255,0.35)"
+                                                                        : "rgba(0,0,0,0.3)"
+                                                                }`,
+                                                        color: activo
+                                                            ? "#0B1929"
+                                                            : (theme) =>
+                                                                theme.palette.mode === "dark"
+                                                                    ? "rgba(255,255,255,0.75)"
+                                                                    : "rgba(0,0,0,0.6)",
+                                                        "&:hover": {
+                                                            backgroundColor: activo
+                                                                ? "#6EC3E6"
+                                                                : "rgba(132, 207, 237, 0.16)",
+                                                            borderColor: "#84CFED",
+                                                        },
+                                                        "&.Mui-disabled": {
+                                                            backgroundColor: activo ? "#84CFED" : "transparent",
+                                                            color: activo ? "#0B1929" : undefined,
+                                                            opacity: activo ? 0.85 : 0.4,
+                                                        },
+                                                    }}
+                                                >
+                                                    {activo ? (
+                                                        <PersonIcon fontSize="small" />
+                                                    ) : (
+                                                        <PersonOutlineIcon fontSize="small" />
+                                                    )}
+                                                </IconButton>
+                                            </span>
+                                        </Tooltip>
+                                    );
+                                })()}
+                            </TableCell>
+                            <TableCell align="center" onClick={(e) => e.stopPropagation()}>
+                                {(() => {
+                                    const terminado = Boolean(m.is_finished);
+                                    const esAsignado =
+                                        m.responsable_id === user?.id ||
+                                        Boolean(m.usuarios_relacion?.some((u) => (u.usuario_id || u.usuario?.id) === user?.id));
+                                    const esQuienTermino = terminado && m.finished_user_id === user?.id;
+                                    const puedeCambiar = terminado ? (esQuienTermino || esAdmin) : esAsignado;
+
+                                    let tooltipText = "";
+                                    if (terminado) {
+                                        const nombreTermino = m.finished_user_nombre || "Usuario asignado";
+                                        tooltipText = puedeCambiar
+                                            ? `Terminado por: ${nombreTermino} (Clic para desmarcar)`
+                                            : `Terminado por: ${nombreTermino} (Solo ${nombreTermino} o un Administrador puede cambiarlo)`;
+                                    } else {
+                                        tooltipText = esAsignado
+                                            ? "Marcar este módulo como terminado (Finished)"
+                                            : "Debés estar asignado a este módulo previamente para marcarlo como 'Finished'";
+                                    }
+
+                                    return (
+                                        <Tooltip title={tooltipText} arrow>
+                                            <span>
+                                                <IconButton
+                                                    size="small"
+                                                    disabled={!puedeCambiar || togglingFinishedId === m.id}
+                                                    onClick={(e) => handleToggleFinished(e, m)}
+                                                    sx={{
+                                                        width: 34,
+                                                        height: 34,
+                                                        borderRadius: "50%",
+                                                        backgroundColor: terminado ? "#4CAF50" : "transparent",
+                                                        border: terminado
+                                                            ? "1.5px solid #4CAF50"
+                                                            : (theme) =>
+                                                                `1.5px solid ${
+                                                                    theme.palette.mode === "dark"
+                                                                        ? "rgba(255,255,255,0.35)"
+                                                                        : "rgba(0,0,0,0.3)"
+                                                                }`,
+                                                        color: terminado
+                                                            ? "#FFFFFF"
+                                                            : (theme) =>
+                                                                theme.palette.mode === "dark"
+                                                                    ? "rgba(255,255,255,0.75)"
+                                                                    : "rgba(0,0,0,0.6)",
+                                                        "&:hover": {
+                                                            backgroundColor: terminado
+                                                                ? "#43A047"
+                                                                : "rgba(76, 175, 80, 0.16)",
+                                                            borderColor: "#4CAF50",
+                                                        },
+                                                        "&.Mui-disabled": {
+                                                            backgroundColor: terminado ? "#4CAF50" : "transparent",
+                                                            color: terminado ? "#FFFFFF" : undefined,
+                                                            opacity: terminado ? 0.85 : 0.4,
+                                                        },
+                                                    }}
+                                                >
+                                                    {terminado ? (
+                                                        <CheckCircleIcon fontSize="small" />
+                                                    ) : (
+                                                        <CheckCircleOutlineIcon fontSize="small" />
+                                                    )}
+                                                </IconButton>
+                                            </span>
+                                        </Tooltip>
+                                    );
+                                })()}
                             </TableCell>
                             <TableCell align="right">
                                 <Stack direction="row" spacing={0.5} justifyContent="flex-end">
@@ -309,6 +571,16 @@ const ModuleList = ({ proyectoId }) => {
                 <Button onClick={() => setAssignmentModalModule(null)}>Cerrar</Button>
             </DialogActions>
         </Dialog>
+
+        {/* MODAL DE AYUDA CONTEXTUAL DE MÓDULOS */}
+        <HelpGuideModal
+            open={openHelpGuide}
+            onClose={() => setOpenHelpGuide(false)}
+            title={AYUDA_MODULOS_GRILLA.title}
+            subtitle={AYUDA_MODULOS_GRILLA.subtitle}
+            icon={AYUDA_MODULOS_GRILLA.icon}
+            data={AYUDA_MODULOS_GRILLA.data}
+        />
         </>
     );
 };

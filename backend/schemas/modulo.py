@@ -60,6 +60,12 @@ class ModuloResponse(ModuloBase):
     creado_por_usuario_id: Optional[int] = None
     modificado_por_usuario_id: Optional[int] = None
     usuarios_relacion: List[UsuarioModuloResponse] = Field(default_factory=list)
+    is_working_on: bool = False
+    working_on_user_id: Optional[int] = None
+    working_on_user_nombre: Optional[str] = None
+    is_finished: bool = False
+    finished_user_id: Optional[int] = None
+    finished_user_nombre: Optional[str] = None
     casos_activos: int = 0
     casos_inactivos: int = 0
     total_casos: int = 0

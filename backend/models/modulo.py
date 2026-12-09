@@ -1,7 +1,7 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy import Integer, String, Text, ForeignKey, DateTime
+from sqlalchemy import Integer, String, Text, ForeignKey, DateTime, Boolean
 from datetime import datetime
 from db.base import Base
 
@@ -39,6 +39,26 @@ class Modulo(Base):
         ForeignKey("usuario.id"),
         nullable=True
     )
+    is_working_on: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False
+    )
+    working_on_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("usuario.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True
+    )
+    is_finished: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False
+    )
+    finished_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("usuario.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True
+    )
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     fecha_creacion: Mapped[datetime] = mapped_column(
         DateTime,
@@ -66,6 +86,25 @@ class Modulo(Base):
         lazy="selectin",
         foreign_keys=[responsable_id]
     )
+    working_on_user: Mapped["Usuario | None"] = relationship(
+        "Usuario",
+        lazy="selectin",
+        foreign_keys=[working_on_user_id]
+    )
+
+    @property
+    def working_on_user_nombre(self) -> str | None:
+        return self.working_on_user.nombre if self.working_on_user else None
+
+    finished_user: Mapped["Usuario | None"] = relationship(
+        "Usuario",
+        lazy="selectin",
+        foreign_keys=[finished_user_id]
+    )
+
+    @property
+    def finished_user_nombre(self) -> str | None:
+        return self.finished_user.nombre if self.finished_user else None
 
     # NUEVO: Múltiples usuarios asignados al módulo (Relación Many-to-Many)
     usuarios_relacion: Mapped[list["UsuarioModulo"]] = relationship(

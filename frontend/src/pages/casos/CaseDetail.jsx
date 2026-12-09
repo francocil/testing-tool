@@ -3,6 +3,7 @@
 import React, {
   useCallback,
   useEffect,
+  useRef,
   useState
 } from "react";
 
@@ -74,6 +75,9 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import ContentPasteIcon from "@mui/icons-material/ContentPaste";
+import DescriptionIcon from "@mui/icons-material/Description";
+import TerminalIcon from "@mui/icons-material/Terminal";
+import EditIcon from "@mui/icons-material/Edit";
 
 import axiosClient from "../../api/axiosClient";
 import { getModulosPorProyecto } from "../../api/modulos";
@@ -83,7 +87,14 @@ import StepForm from "../../components/steps/StepForm";
 import CommentSection from "../../components/comments/CommentSection";
 import CaseVersionDiff from "./components/CaseVersionDiff";
 import HelpGuideModal from "../../components/HelpGuideModal";
+import RequestConsoleModal from "../../components/common/RequestConsoleModal";
+import ImageAnnotatorModal from "../../components/common/ImageAnnotatorModal";
 import usePermission from "/src/hooks/usePermission";
+import {
+  buildCurlCommand,
+  copyTextToClipboard,
+  hasNetworkRequest,
+} from "../../utils/curlBuilder";
 
 const AYUDA_CASO_DETALLE = {
   title: "Centro de Diseño y Ejecución del Caso de Prueba",
@@ -97,8 +108,9 @@ const AYUDA_CASO_DETALLE = {
       "2. CONFIGURAR PARÁMETROS Y ASSERTS DEL PASO: Según la naturaleza elegida, llena los Headers/Query/Body JSON (en API), los datos de conexión y sentencia SQL (en SQL) o el código Python (en Script). Usa la sintaxis {{nombre_variable}} para inyectar variables y agrega reglas en 'Validaciones Automáticas (Asserts)' haciendo clic en '+ Nuevo Assert'.",
       "3. SELECCIONAR PERFIL DE ENTORNO: En la barra superior, elige el entorno objetivo (ej. Desarrollo, Homologación, Producción). El motor inyectará automáticamente su Base URL ({{base_url}}) y todas sus variables globales.",
       "4. EJECUTAR AHORA vs MODO PASO A PASO: Presiona '▶️ Ejecutar Ahora' para correr automáticamente todos los pasos secuenciales. Si el caso incluye un paso 'Manual', la corrida quedará en pausa ('PENDIENTE') y mostrará un aviso directo para resolverlo.",
-      "5. RESOLVER PASO MANUAL Y SUBIR EVIDENCIA: Haz clic en 'Resolver Manual', escribe la 'Observación / Evidencia Registrada por el Operador', adjunta una captura de pantalla (PNG, JPEG o WebP hasta 10 MB) y presiona 'EXITOSO' o 'FALLIDO'. El motor continuará automáticamente con los pasos siguientes.",
-      "6. PROGRAMAR EJECUCIÓN AUTOMÁTICA ('⏰ Programar Ejecución'): Ingresa cada cuánto tiempo debe repetirse la prueba (Valor del intervalo + Unidad: Minutos, Horas, Días o Meses), selecciona el Estado ('Activo' o 'Inactivo') y el Perfil de Entorno, y presiona 'Guardar Programación'."
+      "5. RESOLVER PASO MANUAL, ANOTAR CAPTURA Y SUBIR EVIDENCIA: Haz clic en 'Resolver Manual', escribe la observación, pega tu captura con Ctrl+V (o arrastrándola), usá '✏️ Anotar Imagen' para marcar recuadros o flechas rojas sobre el error y presiona 'EXITOSO' o 'FALLIDO'.",
+      "6. COPIAR cURL Y CONSOLA DE REPRODUCCIÓN API: En la inspección de cualquier paso API, junto a 'REQUEST ENVIADO' podés usar 'Copiar cURL' (listo para Postman/Terminal) o 'Abrir Consola' para editar y re-ejecutar el request en vivo (requiere 'api_probar').",
+      "7. PROGRAMAR EJECUCIÓN AUTOMÁTICA ('⏰ Programar Ejecución'): Ingresa cada cuánto tiempo debe repetirse la prueba (Valor del intervalo + Unidad: Minutos, Horas, Días o Meses), selecciona el Estado ('Activo' o 'Inactivo') y el Perfil de Entorno, y presiona 'Guardar Programación'."
     ],
     donde: [
       "Diseño de Pasos: Construye flujos mixtos encadenando tokens CSRF/JWT entre pasos mediante 'Extracción de Contexto'.",
@@ -597,6 +609,35 @@ export default function CaseDetail() {
   // CLONAR CASO
   // ============================================================
   const [cloneModalOpen, setCloneModalOpen] = useState(false);
+  const [openCasoDescModal, setOpenCasoDescModal] = useState(false);
+  const [consoleModalOpen, setConsoleModalOpen] = useState(false);
+  const [curlCopied, setCurlCopied] = useState(false);
+
+  const handleEliminarEjecucion = async (ejecucionId, event) => {
+    if (event) event.stopPropagation();
+    if (!can("ejecucion_eliminar")) return;
+    if (
+      !window.confirm(
+        `¿Estás seguro de eliminar la ejecución #${ejecucionId}? Esta acción eliminará sus pasos y evidencias asociadas.`
+      )
+    ) {
+      return;
+    }
+    try {
+      await axiosClient.delete(`/ejecuciones/${ejecucionId}`);
+      if (ejecucionSeleccionada?.id === ejecucionId) {
+        setEjecucionSeleccionada(null);
+        setPasosEjecucion([]);
+      }
+      setSuccessMsg(`Ejecución #${ejecucionId} eliminada correctamente.`);
+      await cargarEjecuciones();
+    } catch (err) {
+      console.error("Error eliminando ejecución:", err);
+      setErrorMsg(
+        err.response?.data?.detail || "No se pudo eliminar la ejecución."
+      );
+    }
+  };
   const [nuevoNombreClon, setNuevoNombreClon] = useState("");
   const [modulosProyecto, setModulosProyecto] = useState([]);
   const [moduloDestinoId, setModuloDestinoId] = useState("");
@@ -1339,50 +1380,86 @@ export default function CaseDetail() {
     setImagenPreviewUrl(URL.createObjectURL(file));
   };
 
-  const handlePegarCapturaManual = async () => {
-    try {
-      if (navigator.clipboard?.read) {
-        const items = await navigator.clipboard.read();
-        for (const item of items) {
-          const imageType = item.types.find((t) => t.startsWith("image/"));
-          if (imageType) {
-            const blob = await item.getType(imageType);
-            procesarBlobImagenManual(blob);
-            return;
-          }
+  const pasteZoneManualRef = useRef(null);
+  const [pasteHintManual, setPasteHintManual] = useState("");
+  const [annotatorManualOpen, setAnnotatorManualOpen] = useState(false);
+
+  const extraerImagenManualDeClipboard = (clipboardData) => {
+    if (!clipboardData) return null;
+    if (clipboardData.files && clipboardData.files.length > 0) {
+      for (let i = 0; i < clipboardData.files.length; i++) {
+        const file = clipboardData.files[i];
+        if (file && (!file.type || file.type.startsWith("image/"))) {
+          return file;
         }
       }
-      alert(
-        "No se detectó ninguna imagen en el portapapeles.\nCopie primero una captura de pantalla (ej: Win + Shift + S o Impr Pant) y vuelva a hacer clic aquí o presione Ctrl+V."
+    }
+    if (clipboardData.items && clipboardData.items.length > 0) {
+      for (let i = 0; i < clipboardData.items.length; i++) {
+        const item = clipboardData.items[i];
+        if (item.kind === "file" && (!item.type || item.type.startsWith("image/"))) {
+          const blob = item.getAsFile();
+          if (blob) return blob;
+        }
+      }
+    }
+    return null;
+  };
+
+  const handlePegarCapturaManual = async () => {
+    setPasteHintManual("");
+    if (!navigator.clipboard?.read) {
+      if (pasteZoneManualRef.current) {
+        pasteZoneManualRef.current.focus();
+      }
+      setPasteHintManual(
+        "Listo para pegar: presioná Ctrl + V ahora (en sitios HTTP por IP el navegador no permite lectura automática por botón, pero sí Ctrl + V / Win + V)."
       );
+      return;
+    }
+
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const imageType = item.types.find((t) => t.startsWith("image/"));
+        if (imageType) {
+          const blob = await item.getType(imageType);
+          procesarBlobImagenManual(blob);
+          setPasteHintManual("");
+          return;
+        }
+      }
+      setPasteHintManual(
+        "No se detectó una imagen en el portapapeles. Tomá la captura (Win + Shift + S) y presioná Ctrl + V aquí."
+      );
+      if (pasteZoneManualRef.current) pasteZoneManualRef.current.focus();
     } catch (err) {
       console.warn("Clipboard read error:", err);
-      alert(
-        "El navegador restringió el acceso directo al portapapeles.\nPor favor, presione Ctrl + V directamente dentro de esta ventana para pegar su captura."
+      if (pasteZoneManualRef.current) pasteZoneManualRef.current.focus();
+      setPasteHintManual(
+        "El navegador restringió el acceso directo al portapapeles. Presioná Ctrl + V ahora para pegar tu captura."
       );
     }
   };
 
   useEffect(() => {
-    if (!openManualModal) return;
+    if (!openManualModal) {
+      setPasteHintManual("");
+      return;
+    }
 
-    const handleWindowPaste = (e) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].type.indexOf("image") !== -1) {
-          const blob = items[i].getAsFile();
-          if (blob) {
-            procesarBlobImagenManual(blob);
-            e.preventDefault();
-            break;
-          }
-        }
+    const handleDocumentPaste = (e) => {
+      const blob = extraerImagenManualDeClipboard(e.clipboardData);
+      if (blob) {
+        procesarBlobImagenManual(blob);
+        setPasteHintManual("");
+        e.preventDefault();
+        e.stopPropagation();
       }
     };
 
-    window.addEventListener("paste", handleWindowPaste);
-    return () => window.removeEventListener("paste", handleWindowPaste);
+    document.addEventListener("paste", handleDocumentPaste, true);
+    return () => document.removeEventListener("paste", handleDocumentPaste, true);
   }, [openManualModal, pasoManualActual]);
 	
 	  // ============================================================
@@ -3284,6 +3361,30 @@ export default function CaseDetail() {
                                       />
                                     </IconButton>
                                   </Tooltip>
+
+                                  <Tooltip
+                                    title={
+                                      !can("ejecucion_eliminar")
+                                        ? "No tenés permiso para eliminar ejecuciones (requiere 'ejecucion_eliminar')"
+                                        : "Eliminar Ejecución"
+                                    }
+                                  >
+                                    <span>
+                                      <IconButton
+                                        size="small"
+                                        color="error"
+                                        disabled={!can("ejecucion_eliminar")}
+                                        onClick={(event) =>
+                                          handleEliminarEjecucion(
+                                            ejecucionItem.id,
+                                            event
+                                          )
+                                        }
+                                      >
+                                        <DeleteOutlineIcon fontSize="small" />
+                                      </IconButton>
+                                    </span>
+                                  </Tooltip>
                                 </Stack>
                               </TableCell>
                             </TableRow>
@@ -4057,15 +4158,57 @@ export default function CaseDetail() {
                         mb: 2
                       }}
                     >
-                      <Typography
-                        variant="caption"
-                        fontWeight={700}
-                        color="primary"
-                        display="block"
-                        mb={0.5}
+                      <Stack
+                        direction="row"
+                        justifyContent="space-between"
+                        alignItems="center"
+                        flexWrap="wrap"
+                        gap={1}
+                        sx={{ mb: 0.75 }}
                       >
-                        REQUEST ENVIADO
-                      </Typography>
+                        <Typography
+                          variant="caption"
+                          fontWeight={700}
+                          color="primary"
+                        >
+                          REQUEST ENVIADO
+                        </Typography>
+                        {hasNetworkRequest(pasoEjecucionSeleccionado?.request_json) && (
+                          <Stack direction="row" spacing={1}>
+                            <Tooltip title="Copiar petición como comando cURL para Terminal o Postman">
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                color={curlCopied ? "success" : "primary"}
+                                startIcon={curlCopied ? <CheckIcon fontSize="small" /> : <ContentCopyIcon fontSize="small" />}
+                                sx={{ py: 0.2, px: 1, fontSize: "0.72rem", textTransform: "none" }}
+                                onClick={async () => {
+                                  const cmd = buildCurlCommand(pasoEjecucionSeleccionado.request_json);
+                                  const ok = await copyTextToClipboard(cmd);
+                                  if (ok) {
+                                    setCurlCopied(true);
+                                    setTimeout(() => setCurlCopied(false), 2000);
+                                  }
+                                }}
+                              >
+                                {curlCopied ? "¡Copiado!" : "Copiar cURL"}
+                              </Button>
+                            </Tooltip>
+                            <Tooltip title="Abrir Consola API precargada para editar y re-ejecutar este request">
+                              <Button
+                                size="small"
+                                variant="contained"
+                                color="primary"
+                                startIcon={<TerminalIcon fontSize="small" />}
+                                sx={{ py: 0.2, px: 1, fontSize: "0.72rem", textTransform: "none" }}
+                                onClick={() => setConsoleModalOpen(true)}
+                              >
+                                Abrir Consola
+                              </Button>
+                            </Tooltip>
+                          </Stack>
+                        )}
+                      </Stack>
 
                       <Box
                         sx={{
@@ -4360,28 +4503,41 @@ export default function CaseDetail() {
             Pasos del Caso de Prueba
           </Typography>
 
-          <Tooltip title={!can("paso_crear") ? "No tenés permiso para crear pasos de prueba (requiere 'paso_crear')" : "Crear un nuevo paso en este caso"}>
-            <span>
+          <Stack direction="row" spacing={1.5} alignItems="center">
+            <Tooltip title="Ver descripción completa, objetivo, precondiciones y postcondiciones del caso de prueba">
               <Button
-                variant="contained"
-                startIcon={
-                  <AddIcon />
-                }
-                disabled={!can("paso_crear")}
-                onClick={() => {
-                  setEditingStep(
-                    null
-                  );
-
-                  setOpenStepForm(
-                    true
-                  );
-                }}
+                variant="outlined"
+                color="info"
+                startIcon={<DescriptionIcon />}
+                onClick={() => setOpenCasoDescModal(true)}
               >
-                Nuevo Paso
+                Descripción del Caso
               </Button>
-            </span>
-          </Tooltip>
+            </Tooltip>
+
+            <Tooltip title={!can("paso_crear") ? "No tenés permiso para crear pasos de prueba (requiere 'paso_crear')" : "Crear un nuevo paso en este caso"}>
+              <span>
+                <Button
+                  variant="contained"
+                  startIcon={
+                    <AddIcon />
+                  }
+                  disabled={!can("paso_crear")}
+                  onClick={() => {
+                    setEditingStep(
+                      null
+                    );
+
+                    setOpenStepForm(
+                      true
+                    );
+                  }}
+                >
+                  Nuevo Paso
+                </Button>
+              </span>
+            </Tooltip>
+          </Stack>
         </Stack>
 
 
@@ -4749,20 +4905,85 @@ export default function CaseDetail() {
 
 
               {imagenManualFile && (
-                <Chip
-                  label={
-                    imagenManualFile.name
-                  }
-                  color="success"
-                  size="small"
-                  onDelete={
-                    guardandoManual
-                      ? undefined
-                      : handleRemoveImagenManual
-                  }
-                />
+                <>
+                  <Chip
+                    label={
+                      imagenManualFile.name
+                    }
+                    color="success"
+                    size="small"
+                    onDelete={
+                      guardandoManual
+                        ? undefined
+                        : handleRemoveImagenManual
+                    }
+                  />
+                  <Tooltip title="Dibujar recuadros, flechas o trazos sobre la captura antes de guardarla">
+                    <Button
+                      variant="outlined"
+                      color="warning"
+                      size="small"
+                      startIcon={<EditIcon fontSize="small" />}
+                      disabled={guardandoManual}
+                      onClick={() => setAnnotatorManualOpen(true)}
+                    >
+                      Anotar Imagen
+                    </Button>
+                  </Tooltip>
+                </>
               )}
             </Stack>
+
+            <Box
+              ref={pasteZoneManualRef}
+              tabIndex={0}
+              onPaste={(e) => {
+                const blob = extraerImagenManualDeClipboard(e.clipboardData);
+                if (blob) {
+                  procesarBlobImagenManual(blob);
+                  setPasteHintManual("");
+                  e.preventDefault();
+                  e.stopPropagation();
+                }
+              }}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const file = e.dataTransfer?.files?.[0];
+                if (file && file.type.startsWith("image/")) {
+                  procesarBlobImagenManual(file);
+                  setPasteHintManual("");
+                }
+              }}
+              onClick={() => pasteZoneManualRef.current?.focus()}
+              sx={{
+                mt: 1.5,
+                p: 1.2,
+                borderRadius: 1.5,
+                border: "1px dashed",
+                borderColor: pasteHintManual ? "warning.main" : "divider",
+                bgcolor: pasteHintManual
+                  ? isDark
+                    ? "rgba(237, 108, 2, 0.12)"
+                    : "rgba(237, 108, 2, 0.06)"
+                  : "transparent",
+                textAlign: "center",
+                cursor: "pointer",
+                outline: "none",
+                "&:focus": {
+                  borderColor: "primary.main",
+                  boxShadow: (theme) => `0 0 0 2px ${theme.palette.primary.main}33`,
+                },
+              }}
+            >
+              <Typography
+                variant="caption"
+                color={pasteHintManual ? "warning.main" : "text.secondary"}
+                fontWeight={pasteHintManual ? 600 : 400}
+              >
+                {pasteHintManual || "También podés hacer clic aquí y presionar Ctrl + V (o arrastrar una imagen)"}
+              </Typography>
+            </Box>
 
 
             {imagenPreviewUrl && (
@@ -5496,6 +5717,136 @@ export default function CaseDetail() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* MODAL DE DESCRIPCIÓN COMPLETA DEL CASO DE PRUEBA */}
+      <Dialog
+        open={openCasoDescModal}
+        onClose={() => setOpenCasoDescModal(false)}
+        maxWidth="md"
+        fullWidth
+      >
+        <DialogTitle sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <Stack direction="row" spacing={1} alignItems="center">
+            <DescriptionIcon color="info" />
+            <Box>
+              <Typography variant="h6" fontWeight={700}>
+                Descripción Completa del Caso de Prueba
+              </Typography>
+              {caso?.nombre && (
+                <Typography variant="caption" color="text.secondary">
+                  #{caso.id} · {caso.nombre}
+                </Typography>
+              )}
+            </Box>
+          </Stack>
+          <IconButton size="small" onClick={() => setOpenCasoDescModal(false)}>
+            <CloseIcon />
+          </IconButton>
+        </DialogTitle>
+
+        <DialogContent dividers sx={{ p: 3 }}>
+          <Stack spacing={2.5}>
+            <Stack direction="row" spacing={1} flexWrap="wrap" alignItems="center">
+              {caso?.estado && (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  color={
+                    caso.estado.toLowerCase() === "activo"
+                      ? "success"
+                      : caso.estado.toLowerCase() === "inactivo"
+                      ? "error"
+                      : "default"
+                  }
+                  label={`Estado: ${caso.estado.toUpperCase()}`}
+                  sx={{ fontWeight: 700 }}
+                />
+              )}
+              {caso?.version_actual != null && (
+                <Chip size="small" variant="outlined" color="primary" label={`Versión v${caso.version_actual}`} />
+              )}
+              {caso?.porcentaje_aceptacion != null && (
+                <Chip size="small" variant="outlined" color="info" label={`Aceptación: ${caso.porcentaje_aceptacion}%`} />
+              )}
+              {caso?.usuario_prueba && (
+                <Chip size="small" variant="outlined" label={`Usuario prueba: ${caso.usuario_prueba}`} />
+              )}
+              {caso?.perfil_prueba && (
+                <Chip size="small" variant="outlined" label={`Perfil prueba: ${caso.perfil_prueba}`} />
+              )}
+            </Stack>
+
+            <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+              <Typography variant="subtitle2" color="primary" fontWeight={700} gutterBottom>
+                Objetivo
+              </Typography>
+              <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", lineHeight: 1.6 }}>
+                {caso?.objetivo || "Sin objetivo especificado."}
+              </Typography>
+            </Paper>
+
+            <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+              <Typography variant="subtitle2" color="primary" fontWeight={700} gutterBottom>
+                Descripción
+              </Typography>
+              <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", lineHeight: 1.6 }}>
+                {caso?.descripcion || "Sin descripción especificada."}
+              </Typography>
+            </Paper>
+
+            <Grid container spacing={2}>
+              <Grid size={{ xs: 12, md: 6 }}>
+                <Paper variant="outlined" sx={{ p: 2, borderRadius: 2, height: "100%" }}>
+                  <Typography variant="subtitle2" color="warning.main" fontWeight={700} gutterBottom>
+                    Precondiciones
+                  </Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", lineHeight: 1.6 }}>
+                    {caso?.precondiciones || "Sin precondiciones especificadas."}
+                  </Typography>
+                </Paper>
+              </Grid>
+              <Grid size={{ xs: 12, md: 6 }}>
+                <Paper variant="outlined" sx={{ p: 2, borderRadius: 2, height: "100%" }}>
+                  <Typography variant="subtitle2" color="success.main" fontWeight={700} gutterBottom>
+                    Postcondiciones
+                  </Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", lineHeight: 1.6 }}>
+                    {caso?.postcondiciones || "Sin postcondiciones especificadas."}
+                  </Typography>
+                </Paper>
+              </Grid>
+            </Grid>
+          </Stack>
+        </DialogContent>
+
+        <DialogActions sx={{ p: 2, px: 3 }}>
+          <Button variant="contained" onClick={() => setOpenCasoDescModal(false)}>
+            Cerrar
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* CONSOLA DE REPRODUCCIÓN API */}
+      <RequestConsoleModal
+        open={consoleModalOpen}
+        requestJson={pasoEjecucionSeleccionado?.request_json}
+        pasoNombre={pasoEjecucionSeleccionado?.paso_nombre || ""}
+        onClose={() => setConsoleModalOpen(false)}
+      />
+
+      {/* ANOTADOR DE CAPTURAS DE PANTALLA */}
+      <ImageAnnotatorModal
+        open={annotatorManualOpen}
+        imageUrl={imagenPreviewUrl}
+        fileName={imagenManualFile?.name || "evidencia.png"}
+        onClose={() => setAnnotatorManualOpen(false)}
+        onSave={(annotatedFile) => {
+          if (imagenPreviewUrl) URL.revokeObjectURL(imagenPreviewUrl);
+          setImagenManualFile(annotatedFile);
+          setImagenPreviewUrl(URL.createObjectURL(annotatedFile));
+          setAnnotatorManualOpen(false);
+        }}
+      />
     </Box>
   );
 }

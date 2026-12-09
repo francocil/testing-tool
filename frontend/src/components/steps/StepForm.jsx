@@ -165,7 +165,7 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
     url: "",
     detalle_adicional: "",
     orden: autoOrden,
-    tipo: "api",
+    tipo: "manual",
     api_id: "",
     codigo_fuente: "",
     parametros_json: {
@@ -315,7 +315,7 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
         url: "",
         detalle_adicional: "",
         orden: autoOrden,
-        tipo: "api",
+        tipo: "manual",
         api_id: "",
         codigo_fuente: "",
         parametros_json: {
@@ -653,11 +653,11 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
                   value={form.tipo}
                   onChange={handleChange}
                 >
+                  <MenuItem value="manual">📋 Verificación Manual (Checklist)</MenuItem>
                   <MenuItem value="api">⚡ Llamada API (Automático Real)</MenuItem>
                   <MenuItem value="simulado">🎭 Ejecución Simulada (Mock API)</MenuItem>
                   <MenuItem value="sql">🔌 Consulta / Comando SQL BD</MenuItem>
                   <MenuItem value="script">🐍 Script Python Personalizado</MenuItem>
-                  <MenuItem value="manual">📋 Verificación Manual (Checklist)</MenuItem>
                 </TextField>
               </Grid>
               <Grid size={{ xs: 12, sm: 8 }}>
@@ -669,6 +669,7 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
                   placeholder="ej: Obtener Token CSRF y Cookie de Sesión"
                   value={form.nombre}
                   onChange={handleChange}
+                  inputProps={{ spellCheck: true, lang: "es" }}
                   required
                 />
               </Grid>
@@ -692,6 +693,7 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
                   placeholder="Descripción detallada de lo que valida este paso..."
                   value={form.descripcion}
                   onChange={handleChange}
+                  inputProps={{ spellCheck: true, lang: "es" }}
                 />
               </Grid>
               <Grid size={{ xs: 12 }}>
@@ -717,6 +719,7 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
                   placeholder="Información adicional no obligatoria, notas técnicas para el desarrollador, datos de prueba o precondiciones..."
                   value={form.detalle_adicional || ""}
                   onChange={handleChange}
+                  inputProps={{ spellCheck: true, lang: "es" }}
                 />
               </Grid>
             </Grid>
