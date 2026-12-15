@@ -1583,19 +1583,21 @@ def _ejecutar_paso_ui_playwright(
 
         evidencia_url = None
         if pw_result.get("screenshot_bytes"):
-            uploads_dir = Path(__file__).resolve().parent.parent / "uploads" / "evidencias"
-            uploads_dir.mkdir(parents=True, exist_ok=True)
+            from services.evidence_storage import evidence_storage
             fname = f"playwright_ej{ejecucion.id}_p{paso.id}_{uuid.uuid4().hex[:8]}.png"
-            fpath = uploads_dir / fname
-            fpath.write_bytes(pw_result["screenshot_bytes"])
-            evidencia_url = f"/uploads/evidencias/{fname}"
+            relative_path, _unique_filename, tamano_bytes = evidence_storage.save_evidence(
+                file_bytes=pw_result["screenshot_bytes"],
+                ejecucion_id=ejecucion.id,
+                original_filename=fname,
+                mime_type="image/png",
+            )
+            evidencia_url = relative_path
             ev = EjecucionPasoEvidencia(
                 ejecucion_paso_id=ejec_paso.id,
-                archivo_url=evidencia_url,
-                nombre_archivo=fname,
-                tipo_mime="image/png",
-                tamano_bytes=len(pw_result["screenshot_bytes"]),
-                descripcion="Captura automática Playwright (UI Headless)",
+                archivo_path=relative_path,
+                nombre_original=fname,
+                mime_type="image/png",
+                tamano_bytes=tamano_bytes,
             )
             db.add(ev)
 
