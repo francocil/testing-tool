@@ -8,7 +8,7 @@ from models.my_api import Api
 from schemas.paso import PasoCreate, PasoUpdate
 from services.caso_prueba import incrementar_version_caso
 
-TIPOS_VALIDOS = {"manual", "automatico", "mixto", "simulado", "sql", "script"}
+TIPOS_VALIDOS = {"manual", "automatico", "mixto", "simulado", "sql", "script", "ui_playwright", "api"}
 
 from sqlalchemy import text as sa_text
 
