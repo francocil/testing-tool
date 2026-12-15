@@ -16,7 +16,7 @@ class Snippet(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     nombre: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)
     descripcion: Mapped[str | None] = mapped_column(Text)
-    categoria: Mapped[str] = mapped_column(String(50), default="GENERAL", nullable=False)
+    categoria: Mapped[str] = mapped_column(String(100), default="GENERAL", nullable=False)
     tipo: Mapped[str] = mapped_column(String(50), nullable=False) # status_code, jsonpath, header, body_contains, regex, length
     expresion: Mapped[str | None] = mapped_column(String(1024))
     operador: Mapped[str] = mapped_column(String(50), nullable=False) # equals, contains, gt, matches_regex, etc.

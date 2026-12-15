@@ -118,3 +118,24 @@ def listar_parametros_de_api(api_id: int, db: Session = Depends(get_db)):
 )
 def probar_api(data: ApiTestRequest):
     return test_api_call(data)
+
+
+@router.get(
+    "/{api_id}/pasos-ejemplo",
+    dependencies=[Depends(require_permission("api_ver"))]
+)
+def listar_pasos_ejemplo_api(api_id: int, db: Session = Depends(get_db)):
+    from models.paso import Paso
+    pasos = db.query(Paso).filter(Paso.api_id == api_id).all()
+    resultado = []
+    for p in pasos:
+        pj = p.parametros_json or {}
+        if isinstance(pj, dict) and (pj.get("headers") or pj.get("body_raw")):
+            resultado.append({
+                "id": p.id,
+                "nombre": p.nombre,
+                "caso_id": p.caso_id,
+                "headers": pj.get("headers") or [],
+                "body_raw": pj.get("body_raw") or "",
+            })
+    return resultado

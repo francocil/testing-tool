@@ -16,7 +16,11 @@ from models.usuario_rol import UsuarioRol
 from models.rol import Rol
 from services.auditoria import registrar_evento
 from schemas.auditoria import AuditoriaCreate
-from services.auth_service import solicitar_recuperacion, procesar_restablecimiento
+from services.auth_service import (
+    solicitar_recuperacion,
+    procesar_restablecimiento,
+    cambiar_password_autenticado,
+)
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -215,14 +219,43 @@ async def forgot_password(request: Request, data: dict, db: Session = Depends(ge
             detail="El campo 'email' es obligatorio",
         )
 
+    request_origin = request.headers.get("origin") or request.headers.get("referer")
     await solicitar_recuperacion(
         db=db,
         email=email,
         ip=ip,
         user_agent=user_agent,
+        request_origin=request_origin,
     )
 
     return {"msg": "Si el email existe, se envió un enlace de recuperación"}
+
+
+@router.post("/change-password")
+def change_password(
+    request: Request,
+    data: dict,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    ip, user_agent = get_client_info(request)
+    current_password = data.get("current_password") or ""
+    new_password = data.get("new_password") or ""
+
+    if not current_password or not new_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Debés ingresar la contraseña actual y la nueva contraseña.",
+        )
+
+    return cambiar_password_autenticado(
+        db=db,
+        user=current_user,
+        current_password=current_password,
+        new_password=new_password,
+        ip=ip,
+        user_agent=user_agent,
+    )
 
 @router.post("/reset-password")
 def reset_password(request: Request, data: dict, db: Session = Depends(get_db)):

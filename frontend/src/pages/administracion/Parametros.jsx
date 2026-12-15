@@ -19,6 +19,7 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import DnsIcon from "@mui/icons-material/Dns";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
+import CategoryIcon from "@mui/icons-material/Category";
 
 // Importar Componente de Ayuda Contextual
 import HelpGuideModal from "../../components/HelpGuideModal";
@@ -28,7 +29,16 @@ import { getParametros, createParametro, updateParametro, deleteParametro } from
 import { getReparticiones, createReparticion, updateReparticion, deleteReparticion } from "../../api/reparticiones";
 import { getDirecciones, createDireccion, updateDireccion, deleteDireccion } from "../../api/direcciones";
 import { getAreas, createArea, updateArea, deleteArea } from "../../api/areas";
-import { getSnippets, createSnippet, updateSnippet, deleteSnippet } from "../../api/snippets";
+import {
+  getSnippets,
+  createSnippet,
+  updateSnippet,
+  deleteSnippet,
+  getSnippetCategorias,
+  createSnippetCategoria,
+  updateSnippetCategoria,
+  deleteSnippetCategoria,
+} from "../../api/snippets";
 import { getEntornos, createEntorno, updateEntorno, deleteEntorno } from "../../api/entorno";
 
 import usePermission from "/src/hooks/usePermission";
@@ -62,62 +72,28 @@ const BIBLIOTECA_SNIPPETS_DEFAULT = [
 const AYUDAS_PARAMETROS = {
   0: {
     title: "Parámetros Globales del Sistema",
-    subtitle: "Configuración dinámica de comportamiento backend sin recompilación",
+    subtitle: "Configuración dinámica activa de seguridad, correo SMTP, Telegram, scheduler y auditoría",
     icon: <SettingsIcon color="primary" fontSize="large" />,
     data: {
-      significado: "Los Parámetros Globales son variables clave-valor dinámicas almacenadas en la base de datos que configuran el comportamiento operativo de la plataforma en tiempo real, eliminando valores hardcodeados en el servidor. Abarcan desde la seguridad y control de sesiones hasta el motor de ejecución de pruebas, scheduler, notificaciones, reportes técnicos y experiencia de usuario.",
+      significado: "Los Parámetros Globales son variables clave-valor almacenadas en base de datos que controlan en tiempo real el comportamiento real del sistema sin recompilar ni reiniciar servicios. Todos los parámetros visibles en esta pantalla son consumidos activamente por el backend o frontend.",
       uso: [
-        "Presiona el botón 'Nuevo Parámetro' para registrar una nueva variable o el ícono de edición para modificar una existente.",
-        "Ingresa la Clave Única en mayúsculas (ej: TIME_SESSION, API_DEFAULT_TIMEOUT_SECONDS, SCHEDULER_ENABLED).",
-        "Escribe el Valor deseado (número, texto, booleano true/false, o formatos separados por comas).",
-        "Selecciona la Categoría correspondiente (SEGURIDAD, MOTOR, SCHEDULER, NOTIFICACIONES, REPORTES, SISTEMA, GENERAL).",
-        "Guarda el registro para aplicar la configuración de inmediato en el backend y frontend sin reiniciar servicios."
+        "Presiona '+ Nuevo Parámetro' para registrar una nueva variable o el ícono de lápiz para editar una existente.",
+        "Ingresa la Clave Única en mayúsculas (ej: MAIL_SERVER, SCHEDULER_ENABLED, TIME_SESSION).",
+        "Escribe el Valor deseado (número, texto, URL o booleano true/false) y elige la Categoría correspondiente.",
+        "Por seguridad, la contraseña del servidor de correo (MAIL_PASSWORD) NO se guarda aquí sino en el archivo .env del backend."
       ],
       donde: [
-        "A. Seguridad y Autenticación: Expiración de sesión por inactividad (TIME_SESSION), refresh tokens, intentos fallidos y reseteo de claves.",
-        "B. Motor de Ejecución de Pruebas (Test Engine): Timeout en llamadas HTTP, retries ante fallos, hilos paralelos, peso y formatos de evidencias y retención de logs.",
-        "C. Programación Recurrente (Scheduler): Interruptor maestro de tareas automáticas e intervalo de sondeo del demonio.",
-        "D. Notificaciones y Pasarelas de Alertas: Filtro de alertas por fallo, correos institucionales de notificación crítica y pasarela Telegram.",
-        "E. Reportes Técnicos y Certificación PDF: Membrete del organismo oficial, títulos, leyenda legal al pie e inserción forense de capturas.",
-        "F. Interfaz de Usuario (UI/UX): Nombre corporativo de la suite de calidad, paginación por defecto en tablas y corrector ortográfico."
+        "A. Seguridad y Sesiones: Expiración de JWT (JWT_ACCESS_TOKEN_EXPIRE_MINUTES), Refresh Token, timeout por inactividad (TIME_SESSION), política de contraseña y clave Webhook CI/CD.",
+        "B. Correo SMTP (Recuperación / Cambio de Contraseña): MAIL_MAILER, MAIL_SCHEME (smtps = SSL/TLS 465), MAIL_SERVER, MAIL_PORT, MAIL_USERNAME, MAIL_FROM y MAIL_FROM_NAME.",
+        "C. Alertas Telegram: Interruptor TELEGRAM_NOTIFICATIONS_ENABLED, endpoint SMS_GATEWAY_URL y chat de respaldo SUPPORT_TELEGRAM_CHAT_ID.",
+        "D. Scheduler: Interruptor SCHEDULER_ENABLED e intervalo de chequeo SCHEDULER_CHECK_INTERVAL_SEC.",
+        "E. Sistema y Auditoría: FRONTEND_URL para links de correo y listas dinámicas AUDITORIA_ACCIONES_VISIBLES / AUDITORIA_ACCIONES_GRABAR."
       ],
       ejemplos: [
-        // A. Seguridad y Autenticación
-        { titulo: "A. Seguridad y Autenticación: TIME_SESSION", categoria: "SEGURIDAD", valor: "TIME_SESSION = 30", desc: "Minutos de inactividad antes de cerrar la sesión automáticamente" },
-        { titulo: "A. Seguridad y Autenticación: REFRESH_TOKEN_EXPIRE_DAYS", categoria: "SEGURIDAD", valor: "REFRESH_TOKEN_EXPIRE_DAYS = 7", desc: "Días de validez para el refresh token sin reingresar credenciales" },
-        { titulo: "A. Seguridad y Autenticación: MAX_LOGIN_ATTEMPTS", categoria: "SEGURIDAD", valor: "MAX_LOGIN_ATTEMPTS = 5", desc: "Intentos fallidos consecutivos permitidos antes del bloqueo temporal" },
-        { titulo: "A. Seguridad y Autenticación: LOCKOUT_TIME_MINUTES", categoria: "SEGURIDAD", valor: "LOCKOUT_TIME_MINUTES = 15", desc: "Minutos de penalización/bloqueo de cuenta tras superar intentos fallidos" },
-        { titulo: "A. Seguridad y Autenticación: PASSWORD_MIN_LENGTH", categoria: "SEGURIDAD", valor: "PASSWORD_MIN_LENGTH = 8", desc: "Longitud mínima obligatoria para contraseñas de usuarios" },
-        { titulo: "A. Seguridad y Autenticación: PASSWORD_RESET_TOKEN_MINUTES", categoria: "SEGURIDAD", valor: "PASSWORD_RESET_TOKEN_MINUTES = 60", desc: "Minutos de validez para enlaces temporales de recuperación de clave" },
-
-        // B. Motor de Ejecución de Pruebas (Test Engine)
-        { titulo: "B. Motor de Ejecución de Pruebas (Test Engine): API_DEFAULT_TIMEOUT_SECONDS", categoria: "MOTOR", valor: "API_DEFAULT_TIMEOUT_SECONDS = 10", desc: "Tiempo máximo de espera por defecto en llamadas HTTP a endpoints" },
-        { titulo: "B. Motor de Ejecución de Pruebas (Test Engine): API_DEFAULT_RETRIES", categoria: "MOTOR", valor: "API_DEFAULT_RETRIES = 0", desc: "Cantidad de reintentos automáticos ante timeouts de red o 5xx" },
-        { titulo: "B. Motor de Ejecución de Pruebas (Test Engine): MAX_PARALLEL_EXECUTIONS", categoria: "MOTOR", valor: "MAX_PARALLEL_EXECUTIONS = 5", desc: "Hilos máximos paralelos de ejecución simultánea de pasos/casos" },
-        { titulo: "B. Motor de Ejecución de Pruebas (Test Engine): EVIDENCE_MAX_FILE_SIZE_MB", categoria: "MOTOR", valor: "EVIDENCE_MAX_FILE_SIZE_MB = 10", desc: "Tamaño máximo en MB permitido por cada captura o archivo de evidencia" },
-        { titulo: "B. Motor de Ejecución de Pruebas (Test Engine): EVIDENCE_ALLOWED_FORMATS", categoria: "MOTOR", valor: "EVIDENCE_ALLOWED_FORMATS = png,jpg,jpeg,webp,pdf", desc: "Formatos de archivo permitidos para subir como evidencia de testing" },
-        { titulo: "B. Motor de Ejecución de Pruebas (Test Engine): LOGS_RETENTION_DAYS", categoria: "MOTOR", valor: "LOGS_RETENTION_DAYS = 90", desc: "Días de permanencia de trazas y logs de ejecuciones pasadas antes de purga" },
-
-        // C. Programación Recurrente (Scheduler)
-        { titulo: "C. Programación Recurrente (Scheduler): SCHEDULER_ENABLED", categoria: "SCHEDULER", valor: "SCHEDULER_ENABLED = true", desc: "Interruptor maestro para activar/pausar la ejecución de tareas programadas" },
-        { titulo: "C. Programación Recurrente (Scheduler): SCHEDULER_CHECK_INTERVAL_SEC", categoria: "SCHEDULER", valor: "SCHEDULER_CHECK_INTERVAL_SEC = 30", desc: "Frecuencia en segundos con la que el demonio busca tareas pendientes" },
-
-        // D. Notificaciones y Pasarelas de Alertas
-        { titulo: "D. Notificaciones y Pasarelas de Alertas: NOTIFICATIONS_ENABLED", categoria: "NOTIFICACIONES", valor: "NOTIFICATIONS_ENABLED = true", desc: "Habilitación global de envíos de alertas y notificaciones del sistema" },
-        { titulo: "D. Notificaciones y Pasarelas de Alertas: NOTIFY_ON_FAILURE_ONLY", categoria: "NOTIFICACIONES", valor: "NOTIFY_ON_FAILURE_ONLY = true", desc: "Si es true, sólo alerta cuando un test o suite falla; silencia éxitos" },
-        { titulo: "D. Notificaciones y Pasarelas de Alertas: ALERT_CRITICAL_EMAILS", categoria: "NOTIFICACIONES", valor: "ALERT_CRITICAL_EMAILS = qa-alertas@tucuman.gov.ar", desc: "Correos institucionales destinatarios de alertas de fallos críticos" },
-        { titulo: "D. Notificaciones y Pasarelas de Alertas: TELEGRAM_NOTIFICATIONS_ENABLED", categoria: "NOTIFICACIONES", valor: "TELEGRAM_NOTIFICATIONS_ENABLED = true", desc: "Habilita el reenvío de alertas críticas al canal o bot de Telegram" },
-
-        // E. Reportes Técnicos y Certificación PDF
-        { titulo: "E. Reportes Técnicos y Certificación PDF: PDF_ORGANIZATION_NAME", categoria: "REPORTES", valor: "PDF_ORGANIZATION_NAME = DGIDD - Gobierno de Tucumán", desc: "Nombre del organismo emisor impreso en el encabezado oficial" },
-        { titulo: "E. Reportes Técnicos y Certificación PDF: PDF_REPORT_HEADER_TITLE", categoria: "REPORTES", valor: "PDF_REPORT_HEADER_TITLE = Reporte Técnico Forense de QA", desc: "Título del encabezado en reportes de pruebas exportados" },
-        { titulo: "E. Reportes Técnicos y Certificación PDF: PDF_REPORT_FOOTER_NOTE", categoria: "REPORTES", valor: "PDF_REPORT_FOOTER_NOTE = Documento oficial de auditoría técnica emitido por Quality Assurance Tool", desc: "Leyenda al pie de página institucional" },
-        { titulo: "E. Reportes Técnicos y Certificación PDF: PDF_INCLUDE_SCREENSHOTS", categoria: "REPORTES", valor: "PDF_INCLUDE_SCREENSHOTS = true", desc: "Incluir imágenes y capturas de pantalla adjuntas en el informe PDF" },
-
-        // F. Interfaz de Usuario (UI/UX)
-        { titulo: "F. Interfaz de Usuario (UI/UX): SYSTEM_NAME", categoria: "SISTEMA", valor: "SYSTEM_NAME = Quality Assurance Tool", desc: "Nombre de la plataforma mostrado en títulos y cabeceras" },
-        { titulo: "F. Interfaz de Usuario (UI/UX): DEFAULT_PAGE_SIZE", categoria: "SISTEMA", valor: "DEFAULT_PAGE_SIZE = 10", desc: "Cantidad de registros por defecto en tablas con paginación" },
-        { titulo: "F. Interfaz de Usuario (UI/UX): SPELLCHECK_DEFAULT_ACTIVE", categoria: "SISTEMA", valor: "SPELLCHECK_DEFAULT_ACTIVE = true", desc: "Activa por defecto el corrector ortográfico en inputs y textareas" }
+        { titulo: "Correo SMTP sobre SSL/TLS (465)", categoria: "NOTIFICACIONES", valor: "MAIL_MAILER=smtp | MAIL_SCHEME=smtps | MAIL_SERVER=zimbra.dime.gob.ar | MAIL_PORT=465 | MAIL_USERNAME=hit@dgidd.gob.ar | MAIL_FROM_NAME=HIT - DGiDD", desc: "Configuración oficial para envío de recuperación de contraseñas (la clave va en MAIL_PASSWORD del .env)." },
+        { titulo: "Seguridad y Contraseñas", categoria: "SEGURIDAD", valor: "TIME_SESSION=60 | JWT_ACCESS_TOKEN_EXPIRE_MINUTES=60 | PASSWORD_MIN_LENGTH=8 | PASSWORD_RESET_TOKEN_MINUTES=60", desc: "Controla vigencia de sesión, tokens y requisitos de restablecimiento de clave." },
+        { titulo: "Scheduler Dinámico", categoria: "SCHEDULER", valor: "SCHEDULER_ENABLED=true | SCHEDULER_CHECK_INTERVAL_SEC=30", desc: "Permite pausar o cambiar la frecuencia de sondeo del worker en caliente." },
+        { titulo: "Alertas Telegram", categoria: "NOTIFICACIONES", valor: "TELEGRAM_NOTIFICATIONS_ENABLED=true | SUPPORT_TELEGRAM_CHAT_ID=123456789", desc: "Activa/pausa el envío de alertas de fallos y define un chat de guardia global." }
       ]
     }
   },
@@ -197,26 +173,28 @@ const AYUDAS_PARAMETROS = {
   },
   4: {
     title: "Biblioteca de Snippets y Plantillas QA",
-    subtitle: "Patrones de validación (asserts) reutilizables para pruebas automáticas",
+    subtitle: "Patrones de validación (asserts) reutilizables y categorías dinámicas para APIs y sistemas web",
     icon: <CodeIcon color="primary" fontSize="large" />,
     data: {
-      significado: "Los Snippets son plantillas estandarizadas de validaciones de QA (asserts) organizadas por categorías (Datos, Autenticación, API, Seguridad). Permiten pre-poblar reglas de prueba complejas en un solo clic.",
+      significado: "Los Snippets son plantillas estandarizadas de validaciones de QA (asserts) organizadas por categorías dinámicas (Datos, Autenticación, API, Seguridad, Validaciones Laravel / PHP (Web), etc.). Permiten pre-poblar reglas de prueba complejas en un solo clic tanto para APIs REST/JSON como para aplicaciones web tradicionales (Laravel/PHP/Livewire).",
       uso: [
-        "Presiona 'Nuevo Snippet QA'.",
-        "Define el Nombre de la regla (ej: validar_token_jwt).",
-        "Selecciona la Categoría y el Tipo de Aserción (JSONPath, Status Code, Header, RegEx).",
-        "Especifica el Operador (equals, contains, matches_regex) y el Valor Esperado.",
-        "Desde StepForm.jsx, presiona 'Cargar Plantilla QA' e inyéctala directamente en el paso."
+        "Presiona el botón 'Categorías' para administrar dinámicamente el catálogo de categorías sin depender de valores fijos en código.",
+        "Presiona '+ Nuevo Snippet QA' para registrar una nueva plantilla de validación.",
+        "Define el Nombre de la regla (ej: laravel_csrf_en_html o validar_token_jwt).",
+        "Selecciona una Categoría dinámica y el Tipo de Aserción (JSONPath, Status Code, Header, Body Contains, RegEx, Length).",
+        "Especifica el Operador (equals, not_equals, contains, not_contains, matches_regex, etc.) y el Valor Esperado.",
+        "Desde el formulario de pasos (StepForm), presiona 'QA Snippets' para inyectar cualquier plantilla directamente en el paso."
       ],
       donde: [
-        "En la configuración técnica de Pasos de Prueba (StepForm.jsx).",
-        "En el Motor de Ejecución Híbrido (motor_ejecucion.py) para evaluar el éxito de la prueba.",
-        "En la estandarización de criterios de calidad entre Testers y Developers."
+        "En la configuración técnica de Pasos de Prueba (StepForm), agrupados automáticamente por categoría.",
+        "En el Motor de Ejecución Híbrido (motor_ejecucion.py) para evaluar el éxito o fallo de cada aserción.",
+        "En la estandarización de criterios de calidad entre APIs REST (FastAPI/Node) y sistemas web tradicionales (Laravel/PHP/Fortify)."
       ],
       ejemplos: [
-        { titulo: "validar_email", categoria: "Validaciones de Datos", valor: "Type: JSONPath ($.email) | Op: matches_regex | Val: ^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$", desc: "Evalúa estructura de correo electrónico bajo RFC." },
-        { titulo: "validar_login_correcto", categoria: "Autenticación", valor: "Type: Status Code | Op: equals | Val: 200", desc: "Verifica que la llamada retorne HTTP 200 OK." },
-        { titulo: "validar_token_jwt", categoria: "Autenticación", valor: "Type: Header (Authorization) | Op: contains | Val: Bearer ", desc: "Verifica cabecera Bearer Token." }
+        { titulo: "laravel_csrf_en_html", categoria: "Validaciones Laravel / PHP (Web)", valor: "Type: Body Contains | Op: contains | Val: name=\"csrf-token\"", desc: "Verifica que la vista HTML de Laravel incluya el meta tag csrf-token." },
+        { titulo: "laravel_sin_error_csrf_419", categoria: "Validaciones Laravel / PHP (Web)", valor: "Type: Status Code | Op: not_equals | Val: 419", desc: "Detecta fallos 419 Page Expired por token CSRF o cookie de sesión desincronizada." },
+        { titulo: "laravel_login_fortify_ok", categoria: "Validaciones Laravel / PHP (Web)", valor: "Type: JSONPath ($.two_factor) | Op: equals | Val: false", desc: "Valida login exitoso en Laravel Fortify usando Accept: application/json." },
+        { titulo: "validar_token_jwt", categoria: "Autenticación", valor: "Type: Header (Authorization) | Op: contains | Val: Bearer ", desc: "Verifica cabecera Bearer Token en APIs REST." }
       ]
     }
   },
@@ -247,6 +225,31 @@ const AYUDAS_PARAMETROS = {
         { titulo: "Script Python con Contexto", categoria: "Automatización", valor: "contexto['monto_total'] = {{monto_base}} * 1.21", desc: "Lee {{monto_base}} y guarda la salida en el contexto." }
       ]
     }
+  }
+};
+
+const AYUDA_CATEGORIAS_SNIPPETS = {
+  title: "Gestión Dinámica de Categorías de Snippets",
+  subtitle: "Catálogo administrable para agrupar plantillas de validación QA sin hardcodear código",
+  icon: <CategoryIcon color="primary" fontSize="large" />,
+  data: {
+    significado: "Este administrador permite crear, renombrar y organizar las categorías con las que se clasifican los Snippets QA. Al ser un catálogo dinámico en base de datos, podés sumar nuevas tecnologías (ej: Laravel / PHP, GraphQL, SOAP, Microservicios) sin modificar código ni redeployar el sistema.",
+    uso: [
+      "Para crear una nueva categoría, completá el Nombre y una Descripción opcional y presioná 'Agregar Categoría'.",
+      "Para renombrar o actualizar una categoría existente, hacé clic en el ícono de lápiz (Editar) de la fila correspondiente.",
+      "Al renombrar una categoría, todos los Snippets que pertenecían al nombre anterior se actualizan automáticamente en cascada para no perder ninguna asociación.",
+      "Para eliminar una categoría, hacé clic en el ícono de papelera. Por seguridad, solo se permite eliminar categorías que no tengan Snippets asociados (contador en 0)."
+    ],
+    donde: [
+      "En el desplegable 'Categoría de Validación' al crear o editar un Snippet en esta misma pantalla.",
+      "En los acordeones de agrupación de la pestaña 'Biblioteca de Snippets'.",
+      "En el selector de plantillas 'QA Snippets' dentro del formulario de Pasos de Prueba (StepForm)."
+    ],
+    ejemplos: [
+      { titulo: "Validaciones Laravel / PHP (Web)", categoria: "Web / Monolito", valor: "CSRF, cookies de sesión, 419 Page Expired, redirecciones 302 y excepciones PHP", desc: "Ideal para sistemas web construidos con Laravel, Blade, Livewire o Fortify." },
+      { titulo: "Validaciones de API", categoria: "REST / JSON", valor: "Status Code, JSONPath, Headers y Paginación", desc: "Ideal para servicios FastAPI, Node.js o microservicios REST." },
+      { titulo: "Validaciones de Seguridad", categoria: "Hardening", valor: "SQL Injection, XSS, CSRF y cabeceras de seguridad", desc: "Controles transversales aplicables a cualquier sistema." }
+    ]
   }
 };
 
@@ -294,7 +297,16 @@ export default function Parametros() {
   const [direcciones, setDirecciones] = useState([]);
   const [areas, setAreas] = useState([]);
   const [snippets, setSnippets] = useState([]);
+  const [snippetCategorias, setSnippetCategorias] = useState([]);
   const [entornos, setEntornos] = useState([]);
+
+  // Estados para Modal CRUD de Categorías de Snippets
+  const [openCategoriasModal, setOpenCategoriasModal] = useState(false);
+  const [openCategoriasHelp, setOpenCategoriasHelp] = useState(false);
+  const [editCategoriaId, setEditCategoriaId] = useState(null);
+  const [formCategoria, setFormCategoria] = useState({ nombre: "", descripcion: "" });
+  const [savingCategoria, setSavingCategoria] = useState(false);
+  const [errorCategoria, setErrorCategoria] = useState(null);
 
   // Estados de paginación
   const [page, setPage] = useState(0);
@@ -361,8 +373,12 @@ export default function Parametros() {
         setDirecciones(dirs || []);
         setReparticiones(reps || []);
       } else if (activeTab === 4) {
-        const data = await getSnippets();
+        const [data, cats] = await Promise.all([
+          getSnippets(),
+          getSnippetCategorias().catch(() => []),
+        ]);
         setSnippets(data && data.length > 0 ? data : BIBLIOTECA_SNIPPETS_DEFAULT);
+        setSnippetCategorias(Array.isArray(cats) ? cats : []);
       } else if (activeTab === 5) {
         const data = await getEntornos();
         setEntornos(data || []);
@@ -498,10 +514,11 @@ export default function Parametros() {
         activo: true
       });
     } else if (activeTab === 4) {
+      const defaultCat = snippetCategorias[0]?.nombre || "General";
       setFormSnippet(item ? { ...item } : {
         nombre: "",
         descripcion: "",
-        categoria: "Validaciones de Datos (Genéricas)",
+        categoria: defaultCat,
         tipo: "jsonpath",
         expresion: "",
         operador: "equals",
@@ -632,6 +649,93 @@ export default function Parametros() {
     );
   }
 
+  // Categorías dinámicas para Parámetros Globales (incluye AUDITORIA y cualquier nueva categoría en BD)
+  const paramCategoriasDisponibles = useMemo(() => {
+    const base = ["SEGURIDAD", "NOTIFICACIONES", "SCHEDULER", "SISTEMA", "AUDITORIA", "GENERAL"];
+    const enBd = parametros.map((p) => p.categoria).filter(Boolean);
+    return Array.from(new Set([...base, ...enBd]));
+  }, [parametros]);
+
+  // Opciones dinámicas para el select de Categoría de Validación (garantiza compatibilidad con categorías legacy)
+  const categoriasSelectOptions = useMemo(() => {
+    const nombres = snippetCategorias.map((c) => c.nombre);
+    if (formSnippet.categoria && !nombres.includes(formSnippet.categoria)) {
+      nombres.push(formSnippet.categoria);
+    }
+    if (nombres.length === 0) {
+      return ["General"];
+    }
+    return nombres;
+  }, [snippetCategorias, formSnippet.categoria]);
+
+  const handleOpenCategoriasModal = () => {
+    setEditCategoriaId(null);
+    setFormCategoria({ nombre: "", descripcion: "" });
+    setErrorCategoria(null);
+    setOpenCategoriasModal(true);
+  };
+
+  const handleEditCategoriaClick = (cat) => {
+    setEditCategoriaId(cat.id);
+    setFormCategoria({ nombre: cat.nombre || "", descripcion: cat.descripcion || "" });
+    setErrorCategoria(null);
+  };
+
+  const handleCancelEditCategoria = () => {
+    setEditCategoriaId(null);
+    setFormCategoria({ nombre: "", descripcion: "" });
+    setErrorCategoria(null);
+  };
+
+  const handleSaveCategoria = async () => {
+    const nombre = (formCategoria.nombre || "").trim();
+    if (!nombre) {
+      setErrorCategoria("El nombre de la categoría es obligatorio.");
+      return;
+    }
+    setSavingCategoria(true);
+    setErrorCategoria(null);
+    try {
+      if (editCategoriaId) {
+        await updateSnippetCategoria(editCategoriaId, {
+          nombre,
+          descripcion: (formCategoria.descripcion || "").trim() || null,
+        });
+      } else {
+        await createSnippetCategoria({
+          nombre,
+          descripcion: (formCategoria.descripcion || "").trim() || null,
+          activo: true,
+        });
+      }
+      setEditCategoriaId(null);
+      setFormCategoria({ nombre: "", descripcion: "" });
+      await cargarDatos();
+    } catch (err) {
+      setErrorCategoria(err.response?.data?.detail || "Error al guardar la categoría.");
+    } finally {
+      setSavingCategoria(false);
+    }
+  };
+
+  const handleDeleteCategoria = async (cat) => {
+    if (cat.cantidad_snippets > 0) {
+      setErrorCategoria(`No se puede eliminar "${cat.nombre}" porque tiene ${cat.cantidad_snippets} snippet(s) asociado(s).`);
+      return;
+    }
+    if (!window.confirm(`¿Seguro que deseas eliminar la categoría "${cat.nombre}"?`)) return;
+    setErrorCategoria(null);
+    try {
+      await deleteSnippetCategoria(cat.id);
+      if (editCategoriaId === cat.id) {
+        handleCancelEditCategoria();
+      }
+      await cargarDatos();
+    } catch (err) {
+      setErrorCategoria(err.response?.data?.detail || "No se pudo eliminar la categoría.");
+    }
+  };
+
   const activeHelp = AYUDAS_PARAMETROS[activeTab] || AYUDAS_PARAMETROS[0];
 
   return (
@@ -649,21 +753,32 @@ export default function Parametros() {
           </Tooltip>
         </Stack>
 
-        {((activeTab === 0 && puedeCrearParam) ||
-          (activeTab === 1 && puedeCrearRep) ||
-          (activeTab === 2 && puedeCrearDir) ||
-          (activeTab === 3 && puedeCrearArea) ||
-          (activeTab === 4 && puedeCrearSnippet) ||
-          (activeTab === 5 && puedeCrearParam)) && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>
-            {activeTab === 0 && "Nuevo Parámetro"}
-            {activeTab === 1 && "Nueva Repartición"}
-            {activeTab === 2 && "Nueva Dirección"}
-            {activeTab === 3 && "Nueva Área"}
-            {activeTab === 4 && "Nuevo Snippet QA"}
-            {activeTab === 5 && "Nuevo Entorno"}
-          </Button>
-        )}
+        <Stack direction="row" spacing={1.5} alignItems="center">
+          {activeTab === 4 && (
+            <Button
+              variant="outlined"
+              startIcon={<CategoryIcon />}
+              onClick={handleOpenCategoriasModal}
+            >
+              Categorías
+            </Button>
+          )}
+          {((activeTab === 0 && puedeCrearParam) ||
+            (activeTab === 1 && puedeCrearRep) ||
+            (activeTab === 2 && puedeCrearDir) ||
+            (activeTab === 3 && puedeCrearArea) ||
+            (activeTab === 4 && puedeCrearSnippet) ||
+            (activeTab === 5 && puedeCrearParam)) && (
+            <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>
+              {activeTab === 0 && "Nuevo Parámetro"}
+              {activeTab === 1 && "Nueva Repartición"}
+              {activeTab === 2 && "Nueva Dirección"}
+              {activeTab === 3 && "Nueva Área"}
+              {activeTab === 4 && "Nuevo Snippet QA"}
+              {activeTab === 5 && "Nuevo Entorno"}
+            </Button>
+          )}
+        </Stack>
       </Stack>
 
       {/* SELECCIÓN DE TAB MODERNO */}
@@ -712,13 +827,9 @@ export default function Parametros() {
                 }}
               >
                 <MenuItem value="">Todas</MenuItem>
-                <MenuItem value="GENERAL">General</MenuItem>
-                <MenuItem value="SEGURIDAD">Seguridad</MenuItem>
-                <MenuItem value="SISTEMA">Sistema</MenuItem>
-                <MenuItem value="NOTIFICACIONES">Notificaciones</MenuItem>
-                <MenuItem value="MOTOR">Motor de Ejecución</MenuItem>
-                <MenuItem value="SCHEDULER">Scheduler / Programación</MenuItem>
-                <MenuItem value="REPORTES">Reportes y PDF</MenuItem>
+                {paramCategoriasDisponibles.map((cat) => (
+                  <MenuItem key={cat} value={cat}>{cat}</MenuItem>
+                ))}
               </TextField>
             </Grid>
           </Grid>
@@ -1244,11 +1355,16 @@ export default function Parametros() {
                           {item.descripcion}
                         </Typography>
 
-                        <Box sx={{
-                          p: 1.5, bgcolor: "rgba(0,0,0,0.03)", borderRadius: 1.5,
-                          width: "100%", border: "1px solid rgba(0,0,0,0.05)"
-                        }}>
-                          <pre style={{ margin: 0, fontSize: "0.8rem", color: "#333", fontFamily: "monospace" }}>
+                        <Box sx={(theme) => ({
+                          p: 1.5,
+                          bgcolor: theme.palette.mode === "dark" ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.03)",
+                          borderRadius: 1.5,
+                          width: "100%",
+                          border: theme.palette.mode === "dark" ? "1px solid rgba(255,255,255,0.14)" : "1px solid rgba(0,0,0,0.08)",
+                          color: theme.palette.mode === "dark" ? "#d1d5db" : "#333333",
+                          overflowX: "auto",
+                        })}>
+                          <pre style={{ margin: 0, fontSize: "0.8rem", color: "inherit", fontFamily: "monospace" }}>
                             Type: {item.tipo?.toUpperCase()} | Op: {item.operador} {item.expresion ? `| Expr: ${item.expresion}` : ""} | Val: {item.valor_esperado}
                           </pre>
                         </Box>
@@ -1303,13 +1419,9 @@ export default function Parametros() {
                   value={formParam.categoria}
                   onChange={(e) => setFormParam({ ...formParam, categoria: e.target.value })}
                 >
-                  <MenuItem value="GENERAL">General</MenuItem>
-                  <MenuItem value="SEGURIDAD">Seguridad</MenuItem>
-                  <MenuItem value="SISTEMA">Sistema</MenuItem>
-                  <MenuItem value="NOTIFICACIONES">Notificaciones</MenuItem>
-                  <MenuItem value="MOTOR">Motor de Ejecución</MenuItem>
-                  <MenuItem value="SCHEDULER">Scheduler / Programación</MenuItem>
-                  <MenuItem value="REPORTES">Reportes y PDF</MenuItem>
+                  {paramCategoriasDisponibles.map((cat) => (
+                    <MenuItem key={cat} value={cat}>{cat}</MenuItem>
+                  ))}
                 </TextField>
                 <TextField
                   label="Descripción"
@@ -1457,14 +1569,15 @@ export default function Parametros() {
                   select
                   label="Categoría de Validación"
                   fullWidth
-                  value={formSnippet.categoria || "Validaciones de Datos (Genéricas)"}
+                  value={formSnippet.categoria || categoriasSelectOptions[0] || "General"}
                   onChange={(e) => setFormSnippet({ ...formSnippet, categoria: e.target.value })}
+                  helperText="Catálogo administrable desde el botón 'Categorías' en la Biblioteca de Snippets."
                 >
-                  <MenuItem value="Validaciones de Datos (Genéricas)">Validaciones de Datos (Genéricas)</MenuItem>
-                  <MenuItem value="Validaciones de Autenticación">Validaciones de Autenticación</MenuItem>
-                  <MenuItem value="Validaciones de API (REST / GraphQL / SOAP)">Validaciones de API (REST / GraphQL / SOAP)</MenuItem>
-                  <MenuItem value="Validaciones de Seguridad">Validaciones de Seguridad</MenuItem>
-                  <MenuItem value="General">General</MenuItem>
+                  {categoriasSelectOptions.map((catNombre) => (
+                    <MenuItem key={catNombre} value={catNombre}>
+                      {catNombre}
+                    </MenuItem>
+                  ))}
                 </TextField>
                 <Grid container spacing={2}>
                   <Grid item xs={12} sm={6}>
@@ -1477,6 +1590,7 @@ export default function Parametros() {
                     >
                       <MenuItem value="jsonpath">JSONPath / SQL</MenuItem>
                       <MenuItem value="status_code">Status Code</MenuItem>
+                      <MenuItem value="response_time_ms">Tiempo de Respuesta (ms)</MenuItem>
                       <MenuItem value="header">Header</MenuItem>
                       <MenuItem value="body_contains">Body Contains</MenuItem>
                       <MenuItem value="regex">RegEx Match</MenuItem>
@@ -1634,6 +1748,172 @@ export default function Parametros() {
         </DialogActions>
       </Dialog>
 
+      {/* MODAL CRUD DE CATEGORÍAS DE SNIPPETS */}
+      <Dialog
+        open={openCategoriasModal}
+        onClose={() => setOpenCategoriasModal(false)}
+        maxWidth="md"
+        fullWidth
+      >
+        <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", pr: 2 }}>
+          <Stack direction="row" spacing={1} alignItems="center">
+            <CategoryIcon color="primary" />
+            <Typography variant="h6" fontWeight={700}>
+              Categorías de Snippets QA
+            </Typography>
+          </Stack>
+          <Tooltip title="Ayuda: Gestión de Categorías de Snippets">
+            <IconButton
+              color="primary"
+              size="small"
+              onClick={() => setOpenCategoriasHelp(true)}
+              sx={{ bgcolor: "rgba(0,92,162,0.08)" }}
+            >
+              <HelpOutlineIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        </DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={2.5}>
+            {!puedeCrearSnippet && !puedeEditarSnippet && !puedeEliminarSnippet && (
+              <Alert severity="info">
+                Modo solo lectura: no tenés permisos para crear, editar o eliminar categorías de snippets.
+              </Alert>
+            )}
+
+            {errorCategoria && (
+              <Alert severity="error" onClose={() => setErrorCategoria(null)}>
+                {errorCategoria}
+              </Alert>
+            )}
+
+            {((!editCategoriaId && puedeCrearSnippet) || (editCategoriaId && puedeEditarSnippet)) && (
+              <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+                <Typography variant="subtitle2" fontWeight={700} color="primary" gutterBottom>
+                  {editCategoriaId ? "Editar Categoría Seleccionada" : "Nueva Categoría de Validación"}
+                </Typography>
+                <Stack spacing={1.5} sx={{ mt: 1 }}>
+                  <TextField
+                    label="Nombre de la Categoría"
+                    size="small"
+                    fullWidth
+                    required
+                    placeholder="Ej: Validaciones Laravel / PHP (Web)"
+                    value={formCategoria.nombre}
+                    onChange={(e) => setFormCategoria({ ...formCategoria, nombre: e.target.value })}
+                  />
+                  <TextField
+                    label="Descripción (opcional)"
+                    size="small"
+                    fullWidth
+                    placeholder="Breve explicación del tipo de validaciones que agrupa esta categoría"
+                    value={formCategoria.descripcion}
+                    onChange={(e) => setFormCategoria({ ...formCategoria, descripcion: e.target.value })}
+                  />
+                  <Stack direction="row" spacing={1} justifyContent="flex-end">
+                    {editCategoriaId && (
+                      <Button size="small" onClick={handleCancelEditCategoria} disabled={savingCategoria}>
+                        Cancelar Edición
+                      </Button>
+                    )}
+                    <Button
+                      size="small"
+                      variant="contained"
+                      startIcon={editCategoriaId ? <EditIcon /> : <AddIcon />}
+                      onClick={handleSaveCategoria}
+                      disabled={savingCategoria}
+                    >
+                      {savingCategoria
+                        ? "Guardando..."
+                        : editCategoriaId
+                        ? "Guardar Cambios"
+                        : "Agregar Categoría"}
+                    </Button>
+                  </Stack>
+                </Stack>
+              </Paper>
+            )}
+
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell><strong>Categoría</strong></TableCell>
+                  <TableCell><strong>Descripción</strong></TableCell>
+                  <TableCell align="center" width={110}><strong>Snippets</strong></TableCell>
+                  <TableCell align="right" width={110}><strong>Acciones</strong></TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {snippetCategorias.map((cat) => (
+                  <TableRow key={cat.id} hover selected={editCategoriaId === cat.id}>
+                    <TableCell>
+                      <Typography variant="body2" fontWeight={700}>
+                        {cat.nombre}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="caption" color="text.secondary">
+                        {cat.descripcion || "—"}
+                      </Typography>
+                    </TableCell>
+                    <TableCell align="center">
+                      <Chip
+                        label={cat.cantidad_snippets ?? 0}
+                        size="small"
+                        color={(cat.cantidad_snippets ?? 0) > 0 ? "primary" : "default"}
+                        variant="outlined"
+                      />
+                    </TableCell>
+                    <TableCell align="right">
+                      <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                        {puedeEditarSnippet && (
+                          <Tooltip title="Renombrar / Editar categoría" TransitionComponent={Zoom}>
+                            <IconButton size="small" color="primary" onClick={() => handleEditCategoriaClick(cat)}>
+                              <EditIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        )}
+                        {puedeEliminarSnippet && (
+                          <Tooltip
+                            title={
+                              (cat.cantidad_snippets ?? 0) > 0
+                                ? `En uso por ${cat.cantidad_snippets} snippet(s): reasigná o eliminá esos snippets antes de borrarla`
+                                : "Eliminar categoría"
+                            }
+                            TransitionComponent={Zoom}
+                          >
+                            <span>
+                              <IconButton
+                                size="small"
+                                color="error"
+                                disabled={(cat.cantidad_snippets ?? 0) > 0}
+                                onClick={() => handleDeleteCategoria(cat)}
+                              >
+                                <DeleteIcon fontSize="small" />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                        )}
+                      </Stack>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {snippetCategorias.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={4} align="center" sx={{ py: 3, opacity: 0.7 }}>
+                      No hay categorías registradas todavía.
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={() => setOpenCategoriasModal(false)}>Cerrar</Button>
+        </DialogActions>
+      </Dialog>
+
       {/* MODAL DE AYUDA CONTEXTUAL INTERACTIVO */}
       <HelpGuideModal
         open={openHelpGuide}
@@ -1642,6 +1922,16 @@ export default function Parametros() {
         subtitle={activeHelp.subtitle}
         icon={activeHelp.icon}
         data={activeHelp.data}
+      />
+
+      {/* MODAL DE AYUDA CONTEXTUAL PARA CATEGORÍAS DE SNIPPETS */}
+      <HelpGuideModal
+        open={openCategoriasHelp}
+        onClose={() => setOpenCategoriasHelp(false)}
+        title={AYUDA_CATEGORIAS_SNIPPETS.title}
+        subtitle={AYUDA_CATEGORIAS_SNIPPETS.subtitle}
+        icon={AYUDA_CATEGORIAS_SNIPPETS.icon}
+        data={AYUDA_CATEGORIAS_SNIPPETS.data}
       />
     </Box>
   );

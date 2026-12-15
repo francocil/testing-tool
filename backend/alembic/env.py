@@ -37,6 +37,7 @@ import models.direccion
 import models.auditoria
 import models.password_reset
 import models.snippet
+import models.snippet_categoria
 import models.entorno
 
 config = context.config

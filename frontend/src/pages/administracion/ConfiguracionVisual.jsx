@@ -7,7 +7,7 @@
 //  ✔ Modal de Ayuda Contextual con gráficos y composición de diseño
 // ============================================================
 
-import React, { useContext, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import {
   Box,
   Typography,
@@ -29,6 +29,13 @@ import {
   Card,
   CardContent,
   CardActionArea,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Slider,
+  Switch,
+  FormControlLabel,
 } from "@mui/material";
 
 import PaletteIcon from "@mui/icons-material/Palette";
@@ -45,9 +52,18 @@ import TuneIcon from "@mui/icons-material/Tune";
 import ScienceIcon from "@mui/icons-material/Science";
 import CheckIcon from "@mui/icons-material/Check";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import AddIcon from "@mui/icons-material/Add";
+import EditIcon from "@mui/icons-material/Edit";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import RadioButtonUncheckedIcon from "@mui/icons-material/RadioButtonUnchecked";
 
 import { ThemeModeContext } from "../../main";
-import { DEFAULT_VISUAL_CONFIG, colors as defaultColors } from "../../theme/theme";
+import {
+  DEFAULT_VISUAL_CONFIG,
+  colors as defaultColors,
+  getContrastRatio,
+  ensureWcagContrast,
+} from "../../theme/theme";
 import HelpGuideModal from "../../components/HelpGuideModal";
 
 // ============================================================
@@ -59,9 +75,14 @@ const PALETTE_PRESETS = [
     name: "Gobierno de Tucumán (Oficial)",
     desc: "Identidad visual institucional de la provincia.",
     primaryLight: "#005CA2",
+    secondaryLight: "#FEC800",
+    lightBackground: "#F5F7FA",
+    lightSidebar: "#FFFFFF",
     primaryDark: "#84CFED",
+    secondaryDark: "#FEC800",
     secondary: "#FEC800",
     darkBackground: "#0A0A0A",
+    darkSidebar: "#0A0A0A",
     darkPaper: "#121212",
   },
   {
@@ -69,9 +90,14 @@ const PALETTE_PRESETS = [
     name: "Deep Oceanic",
     desc: "Tonos cobalto y cyan neón de alta concentración.",
     primaryLight: "#004b87",
+    secondaryLight: "#f6c343",
+    lightBackground: "#EEF5FB",
+    lightSidebar: "#E3EFFA",
     primaryDark: "#00d2ff",
+    secondaryDark: "#f6c343",
     secondary: "#f6c343",
     darkBackground: "#051329",
+    darkSidebar: "#071B36",
     darkPaper: "#091f3d",
   },
   {
@@ -79,9 +105,14 @@ const PALETTE_PRESETS = [
     name: "Cyber Emerald QA",
     desc: "Verdes esmeralda y menta para ambientes de testing seguro.",
     primaryLight: "#00796B",
+    secondaryLight: "#FFB300",
+    lightBackground: "#EDF7F5",
+    lightSidebar: "#E0F2EE",
     primaryDark: "#80CBC4",
+    secondaryDark: "#FFB300",
     secondary: "#FFB300",
     darkBackground: "#061a14",
+    darkSidebar: "#0A241C",
     darkPaper: "#0e2920",
   },
   {
@@ -89,9 +120,14 @@ const PALETTE_PRESETS = [
     name: "Modern Indigo",
     desc: "Estética contemporánea con índigo y acentos magenta.",
     primaryLight: "#3F51B5",
+    secondaryLight: "#FF4081",
+    lightBackground: "#F2F3FA",
+    lightSidebar: "#E8EAF6",
     primaryDark: "#9FA8DA",
+    secondaryDark: "#FF4081",
     secondary: "#FF4081",
     darkBackground: "#0e111a",
+    darkSidebar: "#141826",
     darkPaper: "#171c2b",
   },
   {
@@ -99,9 +135,14 @@ const PALETTE_PRESETS = [
     name: "Minimal Slate",
     desc: "Paleta neutra ejecutiva con acentos ámbar cálidos.",
     primaryLight: "#2C3E50",
+    secondaryLight: "#E67E22",
+    lightBackground: "#F4F6F7",
+    lightSidebar: "#EAEDED",
     primaryDark: "#BDC3C7",
+    secondaryDark: "#E67E22",
     secondary: "#E67E22",
     darkBackground: "#121212",
+    darkSidebar: "#181818",
     darkPaper: "#1c1c1c",
   },
 ];
@@ -134,8 +175,8 @@ const AYUDA_VISUAL = {
   ),
   uso: [
     "1. SELECCIÓN DE MODO: Elige entre Modo Claro (alto contraste diurno), Modo Oscuro (reposo visual) o Sincronizado con el Sistema Operativo.",
-    "2. PRESETS TEMÁTICOS: Haz clic en cualquiera de las tarjetas temáticas para cargar una combinación cromática institucional validada al instante.",
-    "3. AFINACIÓN DE COLOR: Modifica libremente los códigos HEX de los colores Primario (Claro/Oscuro), Secundario y Fondos para adaptarlos a tu preferencia.",
+    "2. PRESETS TEMÁTICOS: Haz clic en cualquiera de las tarjetas temáticas para cargar una combinación cromática al instante. La tarjeta activa se identifica con un check circular y borde resaltado.",
+    "3. AFINACIÓN DE COLOR Y PALETAS PERSONALIZADAS: Modifica libremente los códigos HEX de los colores Primario (Claro/Oscuro), Secundario y Fondo Oscuro, y presiona 'Guardar como Paleta' para sumarla como una nueva tarjeta reutilizable (puedes eliminar tus paletas personalizadas cuando quieras).",
     "4. FAMILIA Y CURVATURA: Escoge la fuente tipográfica deseada y el radio de curvatura de bordes (desde bordes rectos de 4px hasta redondeados de 16px).",
     "5. INSPECCIÓN Y BANCO DE PRUEBAS: Revisa el visualizador del balance 60-30-10 y comprueba en vivo los botones, chips PASS/FAIL e inputs reactivos.",
     "6. RESTABLECIMIENTO: En cualquier momento puedes pulsar 'Restablecer Valores Institucionales' para volver a la configuración nativa del Gobierno de Tucumán."
@@ -190,6 +231,61 @@ const AYUDA_VISUAL = {
   ]
 };
 
+const CUSTOM_PALETTES_STORAGE_KEY = "qa_custom_visual_palettes_v1";
+const PRESET_OVERRIDES_STORAGE_KEY = "qa_preset_overrides_v1";
+const CUSTOM_FONTS_STORAGE_KEY = "qa_custom_visual_fonts_v1";
+
+const loadCustomPalettes = () => {
+  try {
+    const raw = localStorage.getItem(CUSTOM_PALETTES_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const loadPresetOverrides = () => {
+  try {
+    const raw = localStorage.getItem(PRESET_OVERRIDES_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+const loadCustomFonts = () => {
+  try {
+    const raw = localStorage.getItem(CUSTOM_FONTS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const ensureGoogleFontLoaded = (fontName) => {
+  if (!fontName || typeof document === "undefined") return;
+  const cleanName = fontName.trim();
+  if (!cleanName) return;
+  const id = `qa-gfont-${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  if (!document.getElementById(id)) {
+    const link = document.createElement("link");
+    link.id = id;
+    link.rel = "stylesheet";
+    link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(cleanName).replace(/%20/g, "+")}:wght@400;500;600;700;800&display=swap`;
+    document.head.appendChild(link);
+  }
+};
+
+const BALANCE_PRESETS = [
+  { label: "60 / 30 / 10 (Clásico)", base: 60, structure: 30, accent: 10 },
+  { label: "70 / 20 / 10 (Minimalista)", base: 70, structure: 20, accent: 10 },
+  { label: "50 / 35 / 15 (Alto Impacto)", base: 50, structure: 35, accent: 15 },
+  { label: "55 / 30 / 15 (Dashboard)", base: 55, structure: 30, accent: 15 },
+];
+
 export default function ConfiguracionVisual() {
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
@@ -200,19 +296,378 @@ export default function ConfiguracionVisual() {
   const [activeTab, setActiveTab] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
+  const [customPalettes, setCustomPalettes] = useState(() => loadCustomPalettes());
+  const [presetOverrides, setPresetOverrides] = useState(() => loadPresetOverrides());
+  const [customFonts, setCustomFonts] = useState(() => loadCustomFonts());
+  const [openSavePalette, setOpenSavePalette] = useState(false);
+  const [editingPaletteId, setEditingPaletteId] = useState(null);
+  const [paletteDialogMode, setPaletteDialogMode] = useState(isDark ? "dark" : "light");
+  const [newPaletteForm, setNewPaletteForm] = useState({
+    name: "",
+    desc: "",
+    primaryLight: defaultColors.azul,
+    secondaryLight: defaultColors.amarillo,
+    lightBackground: "#F5F7FA",
+    lightSidebar: "#FFFFFF",
+    primaryDark: defaultColors.celeste,
+    secondaryDark: defaultColors.amarillo,
+    darkBackground: "#0A0A0A",
+    darkSidebar: "#0A0A0A",
+  });
+  const [paletteError, setPaletteError] = useState("");
+
+  // Modal para agregar tipografía personalizada
+  const [openAddFont, setOpenAddFont] = useState(false);
+  const [newFontForm, setNewFontForm] = useState({
+    name: "",
+    desc: "",
+    useGoogleFonts: true,
+  });
+  const [fontError, setFontError] = useState("");
+
+  const allFonts = [...FONT_OPTIONS, ...customFonts];
+
+  // Cargar hojas de Google Fonts para las tipografías personalizadas guardadas
+  useEffect(() => {
+    customFonts.forEach((f) => {
+      if (f.useGoogleFonts) {
+        ensureGoogleFontLoaded(f.name);
+      }
+    });
+  }, [customFonts]);
+
+  // Porcentajes dinámicos de la Regla de Balance (siempre suman 100%)
+  const balanceBase = Number.isFinite(Number(visualConfig.balanceBase)) ? Number(visualConfig.balanceBase) : 60;
+  const balanceStructure = Number.isFinite(Number(visualConfig.balanceStructure)) ? Number(visualConfig.balanceStructure) : 30;
+  const balanceAccent = Number.isFinite(Number(visualConfig.balanceAccent)) ? Number(visualConfig.balanceAccent) : 10;
+
+  const handleUpdateBalance = (field, rawValue) => {
+    const val = Math.round(Number(rawValue));
+    let nextBase = balanceBase;
+    let nextStructure = balanceStructure;
+    let nextAccent = balanceAccent;
+
+    if (field === "base") {
+      nextBase = Math.max(30, Math.min(80, val));
+      const remaining = 100 - nextBase;
+      nextAccent = Math.max(5, Math.min(remaining - 10, nextAccent));
+      nextStructure = remaining - nextAccent;
+    } else if (field === "structure") {
+      nextStructure = Math.max(10, Math.min(55, val));
+      const remaining = 100 - nextStructure;
+      nextAccent = Math.max(5, Math.min(remaining - 30, nextAccent));
+      nextBase = remaining - nextAccent;
+    } else if (field === "accent") {
+      nextAccent = Math.max(5, Math.min(30, val));
+      const remaining = 100 - nextAccent;
+      nextStructure = Math.max(10, Math.min(remaining - 30, nextStructure));
+      nextBase = remaining - nextStructure;
+    }
+
+    updateVisualConfig({
+      balanceBase: nextBase,
+      balanceStructure: nextStructure,
+      balanceAccent: nextAccent,
+    });
+  };
+
+  const handleApplyBalancePreset = (preset) => {
+    updateVisualConfig({
+      balanceBase: preset.base,
+      balanceStructure: preset.structure,
+      balanceAccent: preset.accent,
+    });
+    notifyChange(`Se aplicó el balance ${preset.base}-${preset.structure}-${preset.accent}.`);
+  };
+
+  const handleOpenAddFont = () => {
+    setNewFontForm({ name: "", desc: "", useGoogleFonts: true });
+    setFontError("");
+    setOpenAddFont(true);
+  };
+
+  const handleSaveCustomFont = () => {
+    const name = (newFontForm.name || "").trim();
+    if (!name) {
+      setFontError("Ingresá el nombre de la tipografía (ej: Montserrat, Lato, JetBrains Mono).");
+      return;
+    }
+    if (allFonts.some((f) => f.name.toLowerCase() === name.toLowerCase())) {
+      setFontError("Esa tipografía ya existe en el listado.");
+      return;
+    }
+
+    const cssFamily = name.includes(" ") ? `'${name}', sans-serif` : `${name}, sans-serif`;
+    const newFont = {
+      id: cssFamily,
+      name,
+      desc: (newFontForm.desc || "").trim() || (newFontForm.useGoogleFonts ? "Tipografía personalizada cargada desde Google Fonts." : "Tipografía local del sistema."),
+      useGoogleFonts: Boolean(newFontForm.useGoogleFonts),
+      isCustom: true,
+    };
+
+    if (newFont.useGoogleFonts) {
+      ensureGoogleFontLoaded(name);
+    }
+
+    const updatedFonts = [...customFonts, newFont];
+    setCustomFonts(updatedFonts);
+    try {
+      localStorage.setItem(CUSTOM_FONTS_STORAGE_KEY, JSON.stringify(updatedFonts));
+    } catch (e) {
+      console.error("Error guardando tipografías personalizadas:", e);
+    }
+
+    updateVisualConfig({
+      fontFamily: newFont.id,
+      customGoogleFont: newFont.useGoogleFonts ? name : null,
+    });
+    setOpenAddFont(false);
+    notifyChange(`Se agregó y aplicó la tipografía "${name}".`);
+  };
+
+  const handleDeleteCustomFont = (e, font) => {
+    e.stopPropagation();
+    if (!window.confirm(`¿Seguro que deseas eliminar la tipografía "${font.name}"?`)) return;
+    const updatedFonts = customFonts.filter((f) => f.id !== font.id);
+    setCustomFonts(updatedFonts);
+    try {
+      localStorage.setItem(CUSTOM_FONTS_STORAGE_KEY, JSON.stringify(updatedFonts));
+    } catch (err) {
+      console.error("Error eliminando tipografía:", err);
+    }
+    if ((visualConfig.fontFamily || "Roboto, sans-serif") === font.id) {
+      updateVisualConfig({ fontFamily: "Roboto, sans-serif", customGoogleFont: null });
+    }
+    notifyChange(`Se eliminó la tipografía "${font.name}".`);
+  };
+
+  const resolvedBuiltInPresets = PALETTE_PRESETS.map((p) =>
+    presetOverrides[p.id] ? { ...p, ...presetOverrides[p.id] } : p
+  );
+  const allPalettes = [...resolvedBuiltInPresets, ...customPalettes];
+
+  const normalizeHex = (val, fallback = "") => String(val || fallback).trim().toLowerCase();
+
+  const resolvePaletteTokens = (preset) => ({
+    primaryLight: preset.primaryLight || defaultColors.azul,
+    secondaryLight: preset.secondaryLight || preset.secondary || defaultColors.amarillo,
+    lightBackground: preset.lightBackground || "#F5F7FA",
+    lightSidebar: preset.lightSidebar || "#FFFFFF",
+    primaryDark: preset.primaryDark || defaultColors.celeste,
+    secondaryDark: preset.secondaryDark || preset.secondary || defaultColors.amarillo,
+    darkBackground: preset.darkBackground || "#0A0A0A",
+    darkSidebar: preset.darkSidebar || preset.darkBackground || "#0A0A0A",
+    darkPaper: preset.darkPaper || preset.darkBackground || "#121212",
+  });
+
+  const isPresetSelected = (preset) => {
+    const p = resolvePaletteTokens(preset);
+    if (isDark) {
+      return (
+        normalizeHex(visualConfig.primaryColorDark, defaultColors.celeste) === normalizeHex(p.primaryDark) &&
+        normalizeHex(visualConfig.secondaryColorDark || visualConfig.secondaryColor, defaultColors.amarillo) === normalizeHex(p.secondaryDark) &&
+        normalizeHex(visualConfig.darkBackground, "#0A0A0A") === normalizeHex(p.darkBackground) &&
+        normalizeHex(visualConfig.darkSidebar || visualConfig.darkBackground, "#0A0A0A") === normalizeHex(p.darkSidebar)
+      );
+    }
+    return (
+      normalizeHex(visualConfig.primaryColorLight, defaultColors.azul) === normalizeHex(p.primaryLight) &&
+      normalizeHex(visualConfig.secondaryColorLight || visualConfig.secondaryColor, defaultColors.amarillo) === normalizeHex(p.secondaryLight) &&
+      normalizeHex(visualConfig.lightBackground, "#F5F7FA") === normalizeHex(p.lightBackground) &&
+      normalizeHex(visualConfig.lightSidebar, "#FFFFFF") === normalizeHex(p.lightSidebar)
+    );
+  };
+
+  const handleOpenSavePalette = () => {
+    setEditingPaletteId(null);
+    setPaletteDialogMode(isDark ? "dark" : "light");
+    setNewPaletteForm({
+      name: "",
+      desc: "",
+      primaryLight: visualConfig.primaryColorLight || defaultColors.azul,
+      secondaryLight: visualConfig.secondaryColorLight || visualConfig.secondaryColor || defaultColors.amarillo,
+      lightBackground: visualConfig.lightBackground || "#F5F7FA",
+      lightSidebar: visualConfig.lightSidebar || "#FFFFFF",
+      primaryDark: visualConfig.primaryColorDark || defaultColors.celeste,
+      secondaryDark: visualConfig.secondaryColorDark || visualConfig.secondaryColor || defaultColors.amarillo,
+      darkBackground: visualConfig.darkBackground || "#0A0A0A",
+      darkSidebar: visualConfig.darkSidebar || visualConfig.darkBackground || "#0A0A0A",
+    });
+    setPaletteError("");
+    setOpenSavePalette(true);
+  };
+
+  const handleOpenEditPalette = (e, palette, targetMode = null) => {
+    e.stopPropagation();
+    const p = resolvePaletteTokens(palette);
+    setEditingPaletteId(palette.id);
+    setPaletteDialogMode(targetMode || (isDark ? "dark" : "light"));
+    setNewPaletteForm({
+      name: palette.name || "",
+      desc: palette.desc || "",
+      primaryLight: p.primaryLight,
+      secondaryLight: p.secondaryLight,
+      lightBackground: p.lightBackground,
+      lightSidebar: p.lightSidebar,
+      primaryDark: p.primaryDark,
+      secondaryDark: p.secondaryDark,
+      darkBackground: p.darkBackground,
+      darkSidebar: p.darkSidebar,
+    });
+    setPaletteError("");
+    setOpenSavePalette(true);
+  };
+
+  const handleSaveCustomPalette = () => {
+    const name = (newPaletteForm.name || "").trim();
+    if (!name) {
+      setPaletteError("Ingresá un nombre para identificar la paleta.");
+      return;
+    }
+    if (
+      allPalettes.some(
+        (p) => p.id !== editingPaletteId && p.name.toLowerCase() === name.toLowerCase()
+      )
+    ) {
+      setPaletteError("Ya existe otra paleta con ese nombre. Elegí otro.");
+      return;
+    }
+
+    const palettePayload = {
+      name,
+      desc: (newPaletteForm.desc || "").trim() || "Paleta personalizada creada desde Ajuste Fino.",
+      primaryLight: newPaletteForm.primaryLight || defaultColors.azul,
+      secondaryLight: newPaletteForm.secondaryLight || defaultColors.amarillo,
+      lightBackground: newPaletteForm.lightBackground || "#F5F7FA",
+      lightSidebar: newPaletteForm.lightSidebar || "#FFFFFF",
+      primaryDark: newPaletteForm.primaryDark || defaultColors.celeste,
+      secondaryDark: newPaletteForm.secondaryDark || defaultColors.amarillo,
+      secondary: newPaletteForm.secondaryDark || newPaletteForm.secondaryLight || defaultColors.amarillo,
+      darkBackground: newPaletteForm.darkBackground || "#0A0A0A",
+      darkSidebar: newPaletteForm.darkSidebar || newPaletteForm.darkBackground || "#0A0A0A",
+      darkPaper: newPaletteForm.darkBackground || "#121212",
+      isCustom: true,
+    };
+
+    const applyTokensToConfig = () => {
+      updateVisualConfig({
+        primaryColorLight: palettePayload.primaryLight,
+        secondaryColorLight: palettePayload.secondaryLight,
+        lightBackground: palettePayload.lightBackground,
+        lightSidebar: palettePayload.lightSidebar,
+        primaryColorDark: palettePayload.primaryDark,
+        secondaryColorDark: palettePayload.secondaryDark,
+        secondaryColor: isDark ? palettePayload.secondaryDark : palettePayload.secondaryLight,
+        darkBackground: palettePayload.darkBackground,
+        darkSidebar: palettePayload.darkSidebar,
+        darkPaper: palettePayload.darkPaper,
+      });
+    };
+
+    if (editingPaletteId) {
+      const prevPalette = allPalettes.find((p) => p.id === editingPaletteId);
+      const wasSelected = prevPalette ? isPresetSelected(prevPalette) : false;
+      const isBuiltIn = PALETTE_PRESETS.some((p) => p.id === editingPaletteId);
+
+      if (isBuiltIn) {
+        const nextOverrides = {
+          ...presetOverrides,
+          [editingPaletteId]: {
+            name: palettePayload.name,
+            desc: palettePayload.desc,
+            primaryLight: palettePayload.primaryLight,
+            secondaryLight: palettePayload.secondaryLight,
+            lightBackground: palettePayload.lightBackground,
+            lightSidebar: palettePayload.lightSidebar,
+            primaryDark: palettePayload.primaryDark,
+            secondaryDark: palettePayload.secondaryDark,
+            secondary: palettePayload.secondary,
+            darkBackground: palettePayload.darkBackground,
+            darkSidebar: palettePayload.darkSidebar,
+            darkPaper: palettePayload.darkPaper,
+          },
+        };
+        setPresetOverrides(nextOverrides);
+        try {
+          localStorage.setItem(PRESET_OVERRIDES_STORAGE_KEY, JSON.stringify(nextOverrides));
+        } catch (e) {
+          console.error("Error guardando personalización de preset:", e);
+        }
+      } else {
+        const updatedCustom = customPalettes.map((p) =>
+          p.id === editingPaletteId ? { ...p, ...palettePayload } : p
+        );
+        setCustomPalettes(updatedCustom);
+        try {
+          localStorage.setItem(CUSTOM_PALETTES_STORAGE_KEY, JSON.stringify(updatedCustom));
+        } catch (e) {
+          console.error("Error guardando paletas personalizadas:", e);
+        }
+      }
+
+      if (wasSelected) {
+        applyTokensToConfig();
+      }
+    } else {
+      const newPalette = {
+        id: `custom_${Date.now()}`,
+        ...palettePayload,
+      };
+      const updatedCustom = [...customPalettes, newPalette];
+      setCustomPalettes(updatedCustom);
+      try {
+        localStorage.setItem(CUSTOM_PALETTES_STORAGE_KEY, JSON.stringify(updatedCustom));
+      } catch (e) {
+        console.error("Error guardando paletas personalizadas:", e);
+      }
+      applyTokensToConfig();
+    }
+
+    setOpenSavePalette(false);
+    setEditingPaletteId(null);
+    notifyChange(
+      editingPaletteId
+        ? `Se actualizó la paleta "${palettePayload.name}".`
+        : `Se agregó la paleta personalizada "${palettePayload.name}".`
+    );
+  };
+
+  const handleDeleteCustomPalette = (e, palette) => {
+    e.stopPropagation();
+    if (!window.confirm(`¿Seguro que deseas eliminar la paleta personalizada "${palette.name}"?`)) return;
+    const updated = customPalettes.filter((p) => p.id !== palette.id);
+    setCustomPalettes(updated);
+    try {
+      localStorage.setItem(CUSTOM_PALETTES_STORAGE_KEY, JSON.stringify(updated));
+    } catch (err) {
+      console.error("Error actualizando paletas personalizadas:", err);
+    }
+    notifyChange(`Se eliminó la paleta "${palette.name}".`);
+  };
 
   const notifyChange = (msg) => {
     setSuccessMessage(msg);
     setTimeout(() => setSuccessMessage(""), 3500);
   };
 
-  const handleApplyPreset = (preset) => {
+  const handleApplyPreset = (preset, switchToMode = null) => {
+    const p = resolvePaletteTokens(preset);
+    if (switchToMode && switchToMode !== mode) {
+      setMode(switchToMode);
+    }
+    const targetIsDark = switchToMode ? switchToMode === "dark" : isDark;
     updateVisualConfig({
-      primaryColorLight: preset.primaryLight,
-      primaryColorDark: preset.primaryDark,
-      secondaryColor: preset.secondary,
-      darkBackground: preset.darkBackground,
-      darkPaper: preset.darkPaper,
+      primaryColorLight: p.primaryLight,
+      secondaryColorLight: p.secondaryLight,
+      lightBackground: p.lightBackground,
+      lightSidebar: p.lightSidebar,
+      primaryColorDark: p.primaryDark,
+      secondaryColorDark: p.secondaryDark,
+      secondaryColor: targetIsDark ? p.secondaryDark : p.secondaryLight,
+      darkBackground: p.darkBackground,
+      darkSidebar: p.darkSidebar,
+      darkPaper: p.darkPaper,
     });
     notifyChange(`Se aplicó el preset temático "${preset.name}".`);
   };
@@ -226,13 +681,42 @@ export default function ConfiguracionVisual() {
   const currentPrimary = isDark
     ? visualConfig.primaryColorDark || defaultColors.celeste
     : visualConfig.primaryColorLight || defaultColors.azul;
-  const currentSecondary = visualConfig.secondaryColor || defaultColors.amarillo;
+  const currentSecondary = isDark
+    ? visualConfig.secondaryColorDark || visualConfig.secondaryColor || defaultColors.amarillo
+    : visualConfig.secondaryColorLight || visualConfig.secondaryColor || defaultColors.amarillo;
   const currentBg = isDark
     ? visualConfig.darkBackground || "#0A0A0A"
-    : "#FFFFFF";
+    : visualConfig.lightBackground || "#F5F7FA";
   const currentSurface = isDark
-    ? visualConfig.darkPaper || "#121212"
-    : "#FFFFFF";
+    ? visualConfig.darkSidebar || visualConfig.darkPaper || "#121212"
+    : visualConfig.lightSidebar || "#FFFFFF";
+
+  // Contraste WCAG en vivo para el modo activo (Primario vs Fondo y Secundario vs Fondo)
+  const primaryContrastRatio = getContrastRatio(currentPrimary, currentBg);
+  const secondaryContrastRatio = getContrastRatio(currentSecondary, currentBg);
+  const primaryWcagLevel =
+    primaryContrastRatio >= 7 ? "AAA" : primaryContrastRatio >= 4.5 ? "AA" : "BAJO";
+  const secondaryWcagLevel =
+    secondaryContrastRatio >= 7 ? "AAA" : secondaryContrastRatio >= 4.5 ? "AA" : "BAJO";
+
+  const handleAutoFixWcagContrast = () => {
+    const fixedPrimary = ensureWcagContrast(currentPrimary, currentBg, 4.5);
+    const fixedSecondary = ensureWcagContrast(currentSecondary, currentBg, 4.5);
+    if (isDark) {
+      updateVisualConfig({
+        primaryColorDark: fixedPrimary,
+        secondaryColorDark: fixedSecondary,
+        secondaryColor: fixedSecondary,
+      });
+    } else {
+      updateVisualConfig({
+        primaryColorLight: fixedPrimary,
+        secondaryColorLight: fixedSecondary,
+        secondaryColor: fixedSecondary,
+      });
+    }
+    notifyChange(`Se ajustó automáticamente el contraste WCAG AA para ${isDark ? "Modo Oscuro" : "Modo Claro"}.`);
+  };
   const currentRadius = visualConfig.borderRadius || 8;
   const currentFont = visualConfig.fontFamily || "Roboto, sans-serif";
 
@@ -449,84 +933,285 @@ export default function ConfiguracionVisual() {
             </Typography>
 
             <Grid container spacing={2}>
-              {PALETTE_PRESETS.map((preset) => (
-                <Grid size={{ xs: 12, sm: 6, md: 4 }} key={preset.id}>
-                  <Card
-                    variant="outlined"
-                    onClick={() => handleApplyPreset(preset)}
-                    sx={{
-                      borderRadius: 2.5,
-                      cursor: "pointer",
-                      height: "100%",
-                      transition: "all 0.2s ease",
-                      border: "1px solid",
-                      borderColor: "divider",
-                      "&:hover": {
-                        borderColor: "primary.main",
-                        transform: "translateY(-3px)",
-                        boxShadow: "0 6px 20px rgba(0,0,0,0.12)",
-                      },
-                    }}
-                  >
-                    <CardActionArea sx={{ p: 2, height: "100%", display: "flex", flexDirection: "column", alignItems: "flex-start", justifyContent: "space-between" }}>
-                      <Box sx={{ width: "100%" }}>
-                        <Typography variant="subtitle2" fontWeight={700} gutterBottom>
-                          {preset.name}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1.5, minHeight: 32 }}>
-                          {preset.desc}
-                        </Typography>
-                      </Box>
+              {allPalettes.map((preset) => {
+                const selected = isPresetSelected(preset);
+                return (
+                  <Grid size={{ xs: 12, sm: 6, md: 4 }} key={preset.id}>
+                    <Card
+                      variant="outlined"
+                      onClick={() => handleApplyPreset(preset)}
+                      sx={{
+                        borderRadius: 2.5,
+                        cursor: "pointer",
+                        height: "100%",
+                        transition: "all 0.2s ease",
+                        border: selected ? "2px solid" : "1px solid",
+                        borderColor: selected ? "primary.main" : "divider",
+                        bgcolor: selected
+                          ? isDark
+                            ? "rgba(132, 207, 237, 0.09)"
+                            : "rgba(0, 92, 162, 0.06)"
+                          : "background.paper",
+                        boxShadow: selected
+                          ? isDark
+                            ? "0 0 0 1px rgba(132, 207, 237, 0.25), 0 6px 20px rgba(0,0,0,0.25)"
+                            : "0 6px 18px rgba(0,92,162,0.14)"
+                          : "none",
+                        "&:hover": {
+                          borderColor: "primary.main",
+                          transform: "translateY(-3px)",
+                          boxShadow: "0 6px 20px rgba(0,0,0,0.12)",
+                        },
+                      }}
+                    >
+                      <Box sx={{ p: 2, height: "100%", display: "flex", flexDirection: "column", alignItems: "flex-start", justifyContent: "space-between" }}>
+                        <Box sx={{ width: "100%" }}>
+                          <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1} sx={{ mb: 0.5 }}>
+                            <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" sx={{ minWidth: 0 }}>
+                              <Typography variant="subtitle2" fontWeight={700}>
+                                {preset.name}
+                              </Typography>
+                              {preset.isCustom && (
+                                <Chip
+                                  label="Propia"
+                                  size="small"
+                                  color="secondary"
+                                  variant="outlined"
+                                  sx={{ height: 18, fontSize: "0.65rem", fontWeight: 700 }}
+                                />
+                              )}
+                            </Stack>
 
-                      {/* MUESTRAS DE COLOR DEL PRESET */}
-                      <Stack direction="row" spacing={1} sx={{ width: "100%" }}>
-                        <Tooltip title={`Primario Claro: ${preset.primaryLight}`}>
-                          <Box sx={{ flexGrow: 1, height: 26, borderRadius: 1, bgcolor: preset.primaryLight, border: "1px solid rgba(0,0,0,0.1)" }} />
-                        </Tooltip>
-                        <Tooltip title={`Primario Oscuro: ${preset.primaryDark}`}>
-                          <Box sx={{ flexGrow: 1, height: 26, borderRadius: 1, bgcolor: preset.primaryDark, border: "1px solid rgba(0,0,0,0.1)" }} />
-                        </Tooltip>
-                        <Tooltip title={`Secundario / Acento: ${preset.secondary}`}>
-                          <Box sx={{ flexGrow: 1, height: 26, borderRadius: 1, bgcolor: preset.secondary, border: "1px solid rgba(0,0,0,0.1)" }} />
-                        </Tooltip>
-                        <Tooltip title={`Fondo Oscuro: ${preset.darkBackground}`}>
-                          <Box sx={{ flexGrow: 1, height: 26, borderRadius: 1, bgcolor: preset.darkBackground, border: "1px solid rgba(255,255,255,0.2)" }} />
-                        </Tooltip>
-                      </Stack>
-                    </CardActionArea>
-                  </Card>
-                </Grid>
-              ))}
+                            <Stack direction="row" spacing={0.25} alignItems="center" sx={{ flexShrink: 0 }}>
+                              <Tooltip title="Editar nombre y colores">
+                                <IconButton
+                                  size="small"
+                                  color="primary"
+                                  onClick={(e) => handleOpenEditPalette(e, preset)}
+                                  sx={{ p: 0.35 }}
+                                >
+                                  <EditIcon fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
+                              {preset.isCustom && (
+                                <Tooltip title="Eliminar paleta personalizada">
+                                  <IconButton
+                                    size="small"
+                                    color="error"
+                                    onClick={(e) => handleDeleteCustomPalette(e, preset)}
+                                    sx={{ p: 0.35 }}
+                                  >
+                                    <DeleteOutlineIcon fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                              )}
+                              <Tooltip title={selected ? "Paleta seleccionada actualmente" : "Seleccionar esta paleta"}>
+                                {selected ? (
+                                  <CheckCircleIcon color="primary" fontSize="small" />
+                                ) : (
+                                  <RadioButtonUncheckedIcon
+                                    fontSize="small"
+                                    sx={{ color: "text.disabled", opacity: 0.55 }}
+                                  />
+                                )}
+                              </Tooltip>
+                            </Stack>
+                          </Stack>
+
+                          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1.5, minHeight: 32 }}>
+                            {preset.desc}
+                          </Typography>
+                        </Box>
+
+                        {/* MUESTRAS DE COLOR DIVIDIDAS EN MODO CLARO Y MODO OSCURO */}
+                        {(() => {
+                          const p = resolvePaletteTokens(preset);
+                          return (
+                            <Stack spacing={1} sx={{ width: "100%" }}>
+                              {/* SUB-BLOQUE MODO CLARO */}
+                              <Box
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleApplyPreset(preset, "light");
+                                }}
+                                sx={{
+                                  p: 1,
+                                  borderRadius: 1.5,
+                                  bgcolor: "rgba(255,255,255,0.06)",
+                                  border: !isDark && selected ? "1.5px solid" : "1px solid",
+                                  borderColor: !isDark && selected ? "primary.main" : "divider",
+                                  opacity: !isDark ? 1 : 0.72,
+                                  transition: "all 0.15s ease",
+                                  "&:hover": { opacity: 1, borderColor: "primary.main" },
+                                }}
+                              >
+                                <Stack direction="row" justifyContent="space-between" alignItems="center" mb={0.6}>
+                                  <Stack direction="row" spacing={0.5} alignItems="center">
+                                    <LightModeIcon sx={{ fontSize: 13, color: "warning.main" }} />
+                                    <Typography variant="caption" fontWeight={700} sx={{ fontSize: "0.68rem" }}>
+                                      Modo Claro
+                                    </Typography>
+                                  </Stack>
+                                  <Stack direction="row" spacing={0.5} alignItems="center">
+                                    {!isDark && selected && (
+                                      <Chip label="Activo" size="small" color="primary" sx={{ height: 16, fontSize: "0.6rem", fontWeight: 700 }} />
+                                    )}
+                                    <Tooltip title="Editar colores de Modo Claro">
+                                      <IconButton
+                                        size="small"
+                                        onClick={(e) => handleOpenEditPalette(e, preset, "light")}
+                                        sx={{ p: 0.2 }}
+                                      >
+                                        <EditIcon sx={{ fontSize: 13 }} />
+                                      </IconButton>
+                                    </Tooltip>
+                                  </Stack>
+                                </Stack>
+                                <Stack direction="row" spacing={0.75}>
+                                  <Tooltip title={`Primario Claro: ${p.primaryLight}`}>
+                                    <Box sx={{ flexGrow: 1, height: 18, borderRadius: 0.75, bgcolor: p.primaryLight, border: "1px solid rgba(0,0,0,0.15)" }} />
+                                  </Tooltip>
+                                  <Tooltip title={`Secundario Claro: ${p.secondaryLight}`}>
+                                    <Box sx={{ flexGrow: 1, height: 18, borderRadius: 0.75, bgcolor: p.secondaryLight, border: "1px solid rgba(0,0,0,0.15)" }} />
+                                  </Tooltip>
+                                  <Tooltip title={`Fondo Claro: ${p.lightBackground}`}>
+                                    <Box sx={{ flexGrow: 1, height: 18, borderRadius: 0.75, bgcolor: p.lightBackground, border: "1px solid rgba(0,0,0,0.2)" }} />
+                                  </Tooltip>
+                                  <Tooltip title={`Sidebar Claro: ${p.lightSidebar}`}>
+                                    <Box sx={{ flexGrow: 1, height: 18, borderRadius: 0.75, bgcolor: p.lightSidebar, border: "1px solid rgba(0,0,0,0.2)" }} />
+                                  </Tooltip>
+                                </Stack>
+                              </Box>
+
+                              {/* SUB-BLOQUE MODO OSCURO */}
+                              <Box
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleApplyPreset(preset, "dark");
+                                }}
+                                sx={{
+                                  p: 1,
+                                  borderRadius: 1.5,
+                                  bgcolor: "rgba(0,0,0,0.18)",
+                                  border: isDark && selected ? "1.5px solid" : "1px solid",
+                                  borderColor: isDark && selected ? "primary.main" : "divider",
+                                  opacity: isDark ? 1 : 0.72,
+                                  transition: "all 0.15s ease",
+                                  "&:hover": { opacity: 1, borderColor: "primary.main" },
+                                }}
+                              >
+                                <Stack direction="row" justifyContent="space-between" alignItems="center" mb={0.6}>
+                                  <Stack direction="row" spacing={0.5} alignItems="center">
+                                    <DarkModeIcon sx={{ fontSize: 13, color: "info.main" }} />
+                                    <Typography variant="caption" fontWeight={700} sx={{ fontSize: "0.68rem" }}>
+                                      Modo Oscuro
+                                    </Typography>
+                                  </Stack>
+                                  <Stack direction="row" spacing={0.5} alignItems="center">
+                                    {isDark && selected && (
+                                      <Chip label="Activo" size="small" color="primary" sx={{ height: 16, fontSize: "0.6rem", fontWeight: 700 }} />
+                                    )}
+                                    <Tooltip title="Editar colores de Modo Oscuro">
+                                      <IconButton
+                                        size="small"
+                                        onClick={(e) => handleOpenEditPalette(e, preset, "dark")}
+                                        sx={{ p: 0.2 }}
+                                      >
+                                        <EditIcon sx={{ fontSize: 13 }} />
+                                      </IconButton>
+                                    </Tooltip>
+                                  </Stack>
+                                </Stack>
+                                <Stack direction="row" spacing={0.75}>
+                                  <Tooltip title={`Primario Oscuro: ${p.primaryDark}`}>
+                                    <Box sx={{ flexGrow: 1, height: 18, borderRadius: 0.75, bgcolor: p.primaryDark, border: "1px solid rgba(255,255,255,0.15)" }} />
+                                  </Tooltip>
+                                  <Tooltip title={`Secundario Oscuro: ${p.secondaryDark}`}>
+                                    <Box sx={{ flexGrow: 1, height: 18, borderRadius: 0.75, bgcolor: p.secondaryDark, border: "1px solid rgba(255,255,255,0.15)" }} />
+                                  </Tooltip>
+                                  <Tooltip title={`Fondo Oscuro: ${p.darkBackground}`}>
+                                    <Box sx={{ flexGrow: 1, height: 18, borderRadius: 0.75, bgcolor: p.darkBackground, border: "1px solid rgba(255,255,255,0.22)" }} />
+                                  </Tooltip>
+                                  <Tooltip title={`Sidebar Oscuro: ${p.darkSidebar}`}>
+                                    <Box sx={{ flexGrow: 1, height: 18, borderRadius: 0.75, bgcolor: p.darkSidebar, border: "1px solid rgba(255,255,255,0.22)" }} />
+                                  </Tooltip>
+                                </Stack>
+                              </Box>
+                            </Stack>
+                          );
+                        })()}
+                      </Box>
+                    </Card>
+                  </Grid>
+                );
+              })}
             </Grid>
           </Paper>
 
-          {/* AJUSTE FINO MANUAL DE COLORES */}
+          {/* AJUSTE FINO MANUAL DE COLORES (SINCRONIZADO CON MODO CLARO / OSCURO) */}
           <Paper elevation={2} sx={{ p: 3, borderRadius: 3 }}>
-            <Typography variant="subtitle1" fontWeight={700} color="primary" gutterBottom sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-              <TuneIcon fontSize="small" /> Ajuste Fino de Tokens Cromáticos (HEX)
-            </Typography>
-            <Typography variant="body2" color="text.secondary" mb={2.5}>
-              Personaliza individualmente los valores hexadecimales para cada función del sistema.
-            </Typography>
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              justifyContent="space-between"
+              alignItems={{ xs: "flex-start", sm: "center" }}
+              spacing={1.5}
+              mb={2.5}
+            >
+              <Box>
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" mb={0.5}>
+                  <Typography variant="subtitle1" fontWeight={700} color="primary" sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                    <TuneIcon fontSize="small" /> Ajuste Fino de Tokens Cromáticos (HEX)
+                  </Typography>
+                  <Chip
+                    icon={isDark ? <DarkModeIcon /> : <LightModeIcon />}
+                    label={isDark ? "Editando Modo Oscuro" : "Editando Modo Claro"}
+                    size="small"
+                    color="primary"
+                    variant="outlined"
+                    sx={{ fontWeight: 700 }}
+                  />
+                </Stack>
+                <Typography variant="body2" color="text.secondary">
+                  Al cambiar entre Modo Claro y Modo Oscuro arriba, los 4 controles muestran y editan automáticamente la paleta correspondiente a ese modo.
+                </Typography>
+              </Box>
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<AddIcon />}
+                onClick={handleOpenSavePalette}
+                sx={{ borderRadius: 2, textTransform: "none", fontWeight: 700, flexShrink: 0 }}
+              >
+                Guardar como Paleta
+              </Button>
+            </Stack>
 
             <Grid container spacing={2.5}>
               <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                 <Stack spacing={1}>
                   <Typography variant="caption" fontWeight={700}>
-                    Primario (Modo Claro)
+                    Primario ({isDark ? "Modo Oscuro" : "Modo Claro"})
                   </Typography>
                   <Stack direction="row" spacing={1} alignItems="center">
                     <input
                       type="color"
-                      value={visualConfig.primaryColorLight || defaultColors.azul}
-                      onChange={(e) => updateVisualConfig({ primaryColorLight: e.target.value })}
+                      value={isDark ? (visualConfig.primaryColorDark || defaultColors.celeste) : (visualConfig.primaryColorLight || defaultColors.azul)}
+                      onChange={(e) =>
+                        updateVisualConfig(
+                          isDark ? { primaryColorDark: e.target.value } : { primaryColorLight: e.target.value }
+                        )
+                      }
                       style={{ width: 44, height: 40, border: "none", borderRadius: 8, cursor: "pointer", background: "none" }}
                     />
                     <TextField
                       size="small"
                       fullWidth
-                      value={visualConfig.primaryColorLight || defaultColors.azul}
-                      onChange={(e) => updateVisualConfig({ primaryColorLight: e.target.value })}
+                      value={isDark ? (visualConfig.primaryColorDark || defaultColors.celeste) : (visualConfig.primaryColorLight || defaultColors.azul)}
+                      onChange={(e) =>
+                        updateVisualConfig(
+                          isDark ? { primaryColorDark: e.target.value } : { primaryColorLight: e.target.value }
+                        )
+                      }
                     />
                   </Stack>
                 </Stack>
@@ -535,20 +1220,32 @@ export default function ConfiguracionVisual() {
               <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                 <Stack spacing={1}>
                   <Typography variant="caption" fontWeight={700}>
-                    Primario (Modo Oscuro)
+                    Secundario / Acento ({isDark ? "Oscuro" : "Claro"})
                   </Typography>
                   <Stack direction="row" spacing={1} alignItems="center">
                     <input
                       type="color"
-                      value={visualConfig.primaryColorDark || defaultColors.celeste}
-                      onChange={(e) => updateVisualConfig({ primaryColorDark: e.target.value })}
+                      value={currentSecondary}
+                      onChange={(e) =>
+                        updateVisualConfig(
+                          isDark
+                            ? { secondaryColorDark: e.target.value, secondaryColor: e.target.value }
+                            : { secondaryColorLight: e.target.value, secondaryColor: e.target.value }
+                        )
+                      }
                       style={{ width: 44, height: 40, border: "none", borderRadius: 8, cursor: "pointer", background: "none" }}
                     />
                     <TextField
                       size="small"
                       fullWidth
-                      value={visualConfig.primaryColorDark || defaultColors.celeste}
-                      onChange={(e) => updateVisualConfig({ primaryColorDark: e.target.value })}
+                      value={currentSecondary}
+                      onChange={(e) =>
+                        updateVisualConfig(
+                          isDark
+                            ? { secondaryColorDark: e.target.value, secondaryColor: e.target.value }
+                            : { secondaryColorLight: e.target.value, secondaryColor: e.target.value }
+                        )
+                      }
                     />
                   </Stack>
                 </Stack>
@@ -557,20 +1254,28 @@ export default function ConfiguracionVisual() {
               <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                 <Stack spacing={1}>
                   <Typography variant="caption" fontWeight={700}>
-                    Secundario / Acento
+                    Fondo General ({isDark ? "Oscuro" : "Claro"})
                   </Typography>
                   <Stack direction="row" spacing={1} alignItems="center">
                     <input
                       type="color"
-                      value={visualConfig.secondaryColor || defaultColors.amarillo}
-                      onChange={(e) => updateVisualConfig({ secondaryColor: e.target.value })}
+                      value={currentBg}
+                      onChange={(e) =>
+                        updateVisualConfig(
+                          isDark ? { darkBackground: e.target.value } : { lightBackground: e.target.value }
+                        )
+                      }
                       style={{ width: 44, height: 40, border: "none", borderRadius: 8, cursor: "pointer", background: "none" }}
                     />
                     <TextField
                       size="small"
                       fullWidth
-                      value={visualConfig.secondaryColor || defaultColors.amarillo}
-                      onChange={(e) => updateVisualConfig({ secondaryColor: e.target.value })}
+                      value={currentBg}
+                      onChange={(e) =>
+                        updateVisualConfig(
+                          isDark ? { darkBackground: e.target.value } : { lightBackground: e.target.value }
+                        )
+                      }
                     />
                   </Stack>
                 </Stack>
@@ -579,25 +1284,88 @@ export default function ConfiguracionVisual() {
               <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                 <Stack spacing={1}>
                   <Typography variant="caption" fontWeight={700}>
-                    Fondo (Modo Oscuro)
+                    Sidebar y Header ({isDark ? "Oscuro" : "Claro"})
                   </Typography>
                   <Stack direction="row" spacing={1} alignItems="center">
                     <input
                       type="color"
-                      value={visualConfig.darkBackground || "#0A0A0A"}
-                      onChange={(e) => updateVisualConfig({ darkBackground: e.target.value })}
+                      value={currentSurface}
+                      onChange={(e) =>
+                        updateVisualConfig(
+                          isDark ? { darkSidebar: e.target.value } : { lightSidebar: e.target.value }
+                        )
+                      }
                       style={{ width: 44, height: 40, border: "none", borderRadius: 8, cursor: "pointer", background: "none" }}
                     />
                     <TextField
                       size="small"
                       fullWidth
-                      value={visualConfig.darkBackground || "#0A0A0A"}
-                      onChange={(e) => updateVisualConfig({ darkBackground: e.target.value })}
+                      value={currentSurface}
+                      onChange={(e) =>
+                        updateVisualConfig(
+                          isDark ? { darkSidebar: e.target.value } : { lightSidebar: e.target.value }
+                        )
+                      }
                     />
                   </Stack>
                 </Stack>
               </Grid>
             </Grid>
+
+            {/* VERIFICADOR DE CONTRASTE WCAG EN TIEMPO REAL (CLARO Y OSCURO) */}
+            <Box
+              sx={{
+                mt: 2.5,
+                p: 1.5,
+                borderRadius: 2,
+                border: "1px solid",
+                borderColor:
+                  primaryWcagLevel === "BAJO" || secondaryWcagLevel === "BAJO"
+                    ? "warning.main"
+                    : "divider",
+                bgcolor: isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)",
+              }}
+            >
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                justifyContent="space-between"
+                alignItems={{ xs: "flex-start", sm: "center" }}
+                spacing={1.5}
+              >
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                  <ContrastIcon fontSize="small" color="primary" />
+                  <Typography variant="caption" fontWeight={700}>
+                    Contraste WCAG ({isDark ? "Modo Oscuro" : "Modo Claro"}):
+                  </Typography>
+                  <Chip
+                    size="small"
+                    label={`Primario: ${primaryContrastRatio.toFixed(1)}:1 (${primaryWcagLevel})`}
+                    color={primaryWcagLevel === "BAJO" ? "warning" : "success"}
+                    variant="outlined"
+                    sx={{ fontWeight: 700, height: 22 }}
+                  />
+                  <Chip
+                    size="small"
+                    label={`Secundario: ${secondaryContrastRatio.toFixed(1)}:1 (${secondaryWcagLevel})`}
+                    color={secondaryWcagLevel === "BAJO" ? "warning" : "success"}
+                    variant="outlined"
+                    sx={{ fontWeight: 700, height: 22 }}
+                  />
+                </Stack>
+
+                {(primaryWcagLevel === "BAJO" || secondaryWcagLevel === "BAJO") && (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="warning"
+                    onClick={handleAutoFixWcagContrast}
+                    sx={{ textTransform: "none", fontWeight: 700, borderRadius: 1.5 }}
+                  >
+                    Auto-ajustar contraste WCAG
+                  </Button>
+                )}
+              </Stack>
+            </Box>
           </Paper>
         </Stack>
       )}
@@ -609,41 +1377,96 @@ export default function ConfiguracionVisual() {
         <Stack spacing={3}>
           {/* SELECCIÓN DE FUENTE */}
           <Paper elevation={2} sx={{ p: 3, borderRadius: 3 }}>
-            <Typography variant="subtitle1" fontWeight={700} color="primary" gutterBottom sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-              <TextFieldsIcon fontSize="small" /> Familia Tipográfica de Interfaz
-            </Typography>
-            <Typography variant="body2" color="text.secondary" mb={2.5}>
-              Ajusta la fuente del sistema para mejorar la comodidad visual en lectura de datos.
-            </Typography>
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              justifyContent="space-between"
+              alignItems={{ xs: "flex-start", sm: "center" }}
+              spacing={1.5}
+              mb={2.5}
+            >
+              <Box>
+                <Typography variant="subtitle1" fontWeight={700} color="primary" gutterBottom sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
+                  <TextFieldsIcon fontSize="small" /> Familia Tipográfica de Interfaz
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Ajusta la fuente del sistema o agrega nuevas tipografías (Google Fonts o locales) para mejorar la lectura.
+                </Typography>
+              </Box>
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<AddIcon />}
+                onClick={handleOpenAddFont}
+                sx={{ borderRadius: 2, textTransform: "none", fontWeight: 700, flexShrink: 0 }}
+              >
+                Agregar Tipografía
+              </Button>
+            </Stack>
 
             <Grid container spacing={2}>
-              {FONT_OPTIONS.map((f) => {
+              {allFonts.map((f) => {
                 const isSelected = (visualConfig.fontFamily || "Roboto, sans-serif") === f.id;
                 return (
                   <Grid size={{ xs: 12, sm: 6, md: 4 }} key={f.id}>
                     <Card
                       variant="outlined"
-                      onClick={() => updateVisualConfig({ fontFamily: f.id })}
+                      onClick={() =>
+                        updateVisualConfig({
+                          fontFamily: f.id,
+                          customGoogleFont: f.useGoogleFonts ? f.name : null,
+                        })
+                      }
                       sx={{
                         borderRadius: 2.5,
                         cursor: "pointer",
+                        height: "100%",
                         border: isSelected ? "2px solid" : "1px solid",
                         borderColor: isSelected ? "primary.main" : "divider",
                         bgcolor: isSelected ? (isDark ? "rgba(132,207,237,0.08)" : "rgba(0,92,162,0.06)") : "background.paper",
                         transition: "all 0.2s ease",
+                        "&:hover": { borderColor: "primary.main", transform: "translateY(-2px)" },
                       }}
                     >
-                      <CardActionArea sx={{ p: 2 }}>
-                        <Stack direction="row" justifyContent="space-between" alignItems="center">
-                          <Typography variant="subtitle1" sx={{ fontFamily: f.id, fontWeight: 700 }}>
-                            {f.name}
-                          </Typography>
-                          {isSelected && <CheckCircleIcon color="primary" fontSize="small" />}
+                      <Box sx={{ p: 2 }}>
+                        <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
+                          <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap">
+                            <Typography variant="subtitle1" sx={{ fontFamily: f.id, fontWeight: 700 }}>
+                              {f.name}
+                            </Typography>
+                            {f.isCustom && (
+                              <Chip
+                                label="Propia"
+                                size="small"
+                                color="secondary"
+                                variant="outlined"
+                                sx={{ height: 18, fontSize: "0.65rem", fontWeight: 700 }}
+                              />
+                            )}
+                          </Stack>
+                          <Stack direction="row" spacing={0.25} alignItems="center">
+                            {f.isCustom && (
+                              <Tooltip title="Eliminar tipografía personalizada">
+                                <IconButton
+                                  size="small"
+                                  color="error"
+                                  onClick={(e) => handleDeleteCustomFont(e, f)}
+                                  sx={{ p: 0.35 }}
+                                >
+                                  <DeleteOutlineIcon fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
+                            )}
+                            {isSelected ? (
+                              <CheckCircleIcon color="primary" fontSize="small" />
+                            ) : (
+                              <RadioButtonUncheckedIcon fontSize="small" sx={{ color: "text.disabled", opacity: 0.55 }} />
+                            )}
+                          </Stack>
                         </Stack>
                         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
                           {f.desc}
                         </Typography>
-                      </CardActionArea>
+                      </Box>
                     </Card>
                   </Grid>
                 );
@@ -731,111 +1554,183 @@ export default function ConfiguracionVisual() {
         <Stack spacing={3}>
           {/* VISUALIZADOR DE LA REGLA 60-30-10 */}
           <Paper elevation={2} sx={{ p: 3, borderRadius: 3 }}>
-            <Typography variant="subtitle1" fontWeight={700} color="primary" gutterBottom sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-              <ContrastIcon fontSize="small" /> Visualizador Dinámico de la Regla 60-30-10
-            </Typography>
-            <Typography variant="body2" color="text.secondary" mb={3}>
-              Composición armónica del espacio visual activo en {isDark ? "Modo Oscuro" : "Modo Claro"}.
-            </Typography>
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              justifyContent="space-between"
+              alignItems={{ xs: "flex-start", sm: "center" }}
+              spacing={1.5}
+              mb={2}
+            >
+              <Box>
+                <Typography variant="subtitle1" fontWeight={700} color="primary" gutterBottom sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
+                  <ContrastIcon fontSize="small" /> Visualizador Dinámico de Balance ({balanceBase}-{balanceStructure}-{balanceAccent})
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Composición armónica del espacio visual activo en {isDark ? "Modo Oscuro" : "Modo Claro"}. Ajustá los porcentajes libremente (siempre suman 100%).
+                </Typography>
+              </Box>
+              <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+                {BALANCE_PRESETS.map((bp) => {
+                  const isCurrent =
+                    balanceBase === bp.base &&
+                    balanceStructure === bp.structure &&
+                    balanceAccent === bp.accent;
+                  return (
+                    <Chip
+                      key={bp.label}
+                      label={bp.label}
+                      size="small"
+                      clickable
+                      color={isCurrent ? "primary" : "default"}
+                      variant={isCurrent ? "filled" : "outlined"}
+                      onClick={() => handleApplyBalancePreset(bp)}
+                      sx={{ fontWeight: 600 }}
+                    />
+                  );
+                })}
+              </Stack>
+            </Stack>
 
             {/* BARRA GRÁFICA MULTICOLOR INTERACTIVA */}
-            <Box sx={{ width: "100%", height: 38, borderRadius: 2, overflow: "hidden", display: "flex", border: "1px solid", borderColor: "divider", mb: 3 }}>
-              {/* 60% DOMINANTE */}
-              <Tooltip title={`60% Color Dominante (Fondo Base): ${currentBg}`}>
+            <Box sx={{ width: "100%", height: 40, borderRadius: 2, overflow: "hidden", display: "flex", border: "1px solid", borderColor: "divider", mb: 3 }}>
+              {/* BASE / DOMINANTE */}
+              <Tooltip title={`${balanceBase}% Color Dominante (Fondo Base): ${currentBg}`}>
                 <Box
                   sx={{
-                    width: "60%",
+                    width: `${balanceBase}%`,
                     bgcolor: currentBg,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
                     borderRight: "2px solid rgba(128,128,128,0.25)",
-                    cursor: "pointer",
+                    transition: "width 0.2s ease",
+                    overflow: "hidden",
+                    px: 1,
                   }}
                 >
-                  <Typography variant="caption" sx={{ fontWeight: 800, color: isDark ? "#FFFFFF" : "#1A1A1A", letterSpacing: 0.5 }}>
-                    60% BASE ({currentBg})
+                  <Typography variant="caption" noWrap sx={{ fontWeight: 800, color: isDark ? "#FFFFFF" : "#1A1A1A", letterSpacing: 0.5 }}>
+                    {balanceBase}% BASE ({currentBg})
                   </Typography>
                 </Box>
               </Tooltip>
 
-              {/* 30% ESTRUCTURAL */}
-              <Tooltip title={`30% Estructural (Superficies y Textos): ${currentSurface}`}>
+              {/* ESTRUCTURAL */}
+              <Tooltip title={`${balanceStructure}% Estructural (Superficies y Textos): ${currentSurface}`}>
                 <Box
                   sx={{
-                    width: "30%",
+                    width: `${balanceStructure}%`,
                     bgcolor: isDark ? "#1E1E1E" : "#E2E8F0",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
                     borderRight: "2px solid rgba(128,128,128,0.25)",
-                    cursor: "pointer",
+                    transition: "width 0.2s ease",
+                    overflow: "hidden",
+                    px: 0.75,
                   }}
                 >
-                  <Typography variant="caption" sx={{ fontWeight: 800, color: isDark ? "#FFFFFF" : "#1A1A1A", letterSpacing: 0.5 }}>
-                    30% ESTRUCTURAL
+                  <Typography variant="caption" noWrap sx={{ fontWeight: 800, color: isDark ? "#FFFFFF" : "#1A1A1A", letterSpacing: 0.5 }}>
+                    {balanceStructure >= 18 ? `${balanceStructure}% ESTRUCTURAL` : `${balanceStructure}%`}
                   </Typography>
                 </Box>
               </Tooltip>
 
-              {/* 10% ACENTO */}
-              <Tooltip title={`10% Acento Focal (Acciones y Estados): ${currentPrimary}`}>
+              {/* ACENTO */}
+              <Tooltip title={`${balanceAccent}% Acento Focal (Acciones y Estados): ${currentPrimary}`}>
                 <Box
                   sx={{
-                    width: "10%",
+                    width: `${balanceAccent}%`,
                     bgcolor: currentPrimary,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    cursor: "pointer",
+                    transition: "width 0.2s ease",
+                    overflow: "hidden",
+                    px: 0.5,
                   }}
                 >
-                  <Typography variant="caption" sx={{ fontWeight: 800, color: isDark ? "#000000" : "#FFFFFF", fontSize: "0.7rem" }}>
-                    10%
+                  <Typography variant="caption" noWrap sx={{ fontWeight: 800, color: isDark ? "#000000" : "#FFFFFF", fontSize: "0.72rem" }}>
+                    {balanceAccent}%
                   </Typography>
                 </Box>
               </Tooltip>
             </Box>
 
-            {/* DESGLOSE EN TARJETAS DE LOS 3 SEGMENTOS */}
-            <Grid container spacing={2}>
+            {/* CONTROLES INTERACTIVOS PARA CAMBIAR LOS PORCENTAJES */}
+            <Grid container spacing={2} mb={2.5}>
               <Grid size={{ xs: 12, md: 4 }}>
-                <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
-                  <Stack direction="row" spacing={1.5} alignItems="center" mb={1}>
-                    <Box sx={{ width: 18, height: 18, borderRadius: "50%", bgcolor: currentBg, border: "1px solid rgba(0,0,0,0.2)" }} />
-                    <Typography variant="subtitle2" fontWeight={700}>
-                      60% — Base / Lienzo
-                    </Typography>
+                <Paper variant="outlined" sx={{ p: 2, borderRadius: 2, height: "100%" }}>
+                  <Stack direction="row" justifyContent="space-between" alignItems="center" mb={0.5}>
+                    <Stack direction="row" spacing={1.25} alignItems="center">
+                      <Box sx={{ width: 16, height: 16, borderRadius: "50%", bgcolor: currentBg, border: "1px solid rgba(128,128,128,0.4)" }} />
+                      <Typography variant="subtitle2" fontWeight={700}>
+                        {balanceBase}% — Base / Lienzo
+                      </Typography>
+                    </Stack>
+                    <Chip label={`${balanceBase}%`} size="small" variant="outlined" />
                   </Stack>
-                  <Typography variant="caption" color="text.secondary">
-                    Fondo principal neutro ({currentBg}). Proporciona calma visual y evita saturación de color en lecturas prolongadas.
+                  <Slider
+                    size="small"
+                    value={balanceBase}
+                    min={30}
+                    max={80}
+                    step={5}
+                    valueLabelDisplay="auto"
+                    onChange={(_, val) => handleUpdateBalance("base", val)}
+                  />
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    Fondo principal neutro ({currentBg}). Proporciona calma visual y evita saturación en lecturas prolongadas.
                   </Typography>
                 </Paper>
               </Grid>
 
               <Grid size={{ xs: 12, md: 4 }}>
-                <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
-                  <Stack direction="row" spacing={1.5} alignItems="center" mb={1}>
-                    <Box sx={{ width: 18, height: 18, borderRadius: "50%", bgcolor: isDark ? "#1E1E1E" : "#E2E8F0", border: "1px solid rgba(0,0,0,0.2)" }} />
-                    <Typography variant="subtitle2" fontWeight={700}>
-                      30% — Estructura
-                    </Typography>
+                <Paper variant="outlined" sx={{ p: 2, borderRadius: 2, height: "100%" }}>
+                  <Stack direction="row" justifyContent="space-between" alignItems="center" mb={0.5}>
+                    <Stack direction="row" spacing={1.25} alignItems="center">
+                      <Box sx={{ width: 16, height: 16, borderRadius: "50%", bgcolor: isDark ? "#1E1E1E" : "#E2E8F0", border: "1px solid rgba(128,128,128,0.4)" }} />
+                      <Typography variant="subtitle2" fontWeight={700}>
+                        {balanceStructure}% — Estructura
+                      </Typography>
+                    </Stack>
+                    <Chip label={`${balanceStructure}%`} size="small" variant="outlined" />
                   </Stack>
-                  <Typography variant="caption" color="text.secondary">
-                    Tarjetas elevadas, divisores y texto secundario. Da jerarquía visual y delimita los componentes de pantalla.
+                  <Slider
+                    size="small"
+                    value={balanceStructure}
+                    min={10}
+                    max={55}
+                    step={5}
+                    valueLabelDisplay="auto"
+                    onChange={(_, val) => handleUpdateBalance("structure", val)}
+                  />
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    Tarjetas elevadas, divisores y texto secundario. Da jerarquía visual y delimita los componentes.
                   </Typography>
                 </Paper>
               </Grid>
 
               <Grid size={{ xs: 12, md: 4 }}>
-                <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
-                  <Stack direction="row" spacing={1.5} alignItems="center" mb={1}>
-                    <Box sx={{ width: 18, height: 18, borderRadius: "50%", bgcolor: currentPrimary, border: "1px solid rgba(0,0,0,0.2)" }} />
-                    <Typography variant="subtitle2" fontWeight={700}>
-                      10% — Acento Focal
-                    </Typography>
+                <Paper variant="outlined" sx={{ p: 2, borderRadius: 2, height: "100%" }}>
+                  <Stack direction="row" justifyContent="space-between" alignItems="center" mb={0.5}>
+                    <Stack direction="row" spacing={1.25} alignItems="center">
+                      <Box sx={{ width: 16, height: 16, borderRadius: "50%", bgcolor: currentPrimary, border: "1px solid rgba(128,128,128,0.4)" }} />
+                      <Typography variant="subtitle2" fontWeight={700}>
+                        {balanceAccent}% — Acento Focal
+                      </Typography>
+                    </Stack>
+                    <Chip label={`${balanceAccent}%`} size="small" color="primary" variant="outlined" />
                   </Stack>
-                  <Typography variant="caption" color="text.secondary">
+                  <Slider
+                    size="small"
+                    value={balanceAccent}
+                    min={5}
+                    max={30}
+                    step={5}
+                    valueLabelDisplay="auto"
+                    onChange={(_, val) => handleUpdateBalance("accent", val)}
+                  />
+                  <Typography variant="caption" color="text.secondary" display="block">
                     Botones de acción principal ({currentPrimary}), badges de estados críticos (PASS/FAIL) y foco interactivo.
                   </Typography>
                 </Paper>
@@ -956,6 +1851,355 @@ export default function ConfiguracionVisual() {
           </Paper>
         </Stack>
       )}
+
+      {/* MODAL PARA CREAR / EDITAR PALETA PERSONALIZADA */}
+      <Dialog
+        open={openSavePalette}
+        onClose={() => {
+          setOpenSavePalette(false);
+          setEditingPaletteId(null);
+        }}
+        maxWidth="sm"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 3 } }}
+      >
+        <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, fontWeight: 700 }}>
+          <PaletteIcon color="primary" />
+          {editingPaletteId ? "Editar Paleta Personalizada" : "Guardar Paleta Personalizada"}
+        </DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={2} sx={{ mt: 0.5 }}>
+            <Typography variant="body2" color="text.secondary">
+              {editingPaletteId
+                ? "Editá el nombre, la descripción y los colores separados para Modo Claro y Modo Oscuro."
+                : "Se guardarán los colores de Modo Claro y Modo Oscuro como una nueva tarjeta seleccionable."}
+            </Typography>
+
+            {paletteError && (
+              <Alert severity="error" onClose={() => setPaletteError("")}>
+                {paletteError}
+              </Alert>
+            )}
+
+            <TextField
+              label="Nombre de la Paleta"
+              size="small"
+              fullWidth
+              required
+              autoFocus
+              placeholder="Ej: Azul Nocturno QA"
+              value={newPaletteForm.name}
+              onChange={(e) => {
+                setNewPaletteForm({ ...newPaletteForm, name: e.target.value });
+                if (paletteError) setPaletteError("");
+              }}
+            />
+
+            <TextField
+              label="Descripción (opcional)"
+              size="small"
+              fullWidth
+              multiline
+              rows={2}
+              placeholder="Ej: Combinación de alto contraste para pruebas prolongadas."
+              value={newPaletteForm.desc}
+              onChange={(e) => setNewPaletteForm({ ...newPaletteForm, desc: e.target.value })}
+            />
+
+            <Tabs
+              value={paletteDialogMode === "dark" ? 1 : 0}
+              onChange={(_, v) => setPaletteDialogMode(v === 1 ? "dark" : "light")}
+              variant="fullWidth"
+              sx={{ borderBottom: 1, borderColor: "divider" }}
+            >
+              <Tab icon={<LightModeIcon fontSize="small" />} iconPosition="start" label="Modo Claro" sx={{ fontWeight: 700 }} />
+              <Tab icon={<DarkModeIcon fontSize="small" />} iconPosition="start" label="Modo Oscuro" sx={{ fontWeight: 700 }} />
+            </Tabs>
+
+            {/* Vista previa de los 4 colores del modo seleccionado */}
+            <Stack direction="row" spacing={1}>
+              <Tooltip title="Primario">
+                <Box sx={{ flexGrow: 1, height: 24, borderRadius: 1, bgcolor: paletteDialogMode === "dark" ? newPaletteForm.primaryDark : newPaletteForm.primaryLight, border: "1px solid rgba(128,128,128,0.25)" }} />
+              </Tooltip>
+              <Tooltip title="Secundario / Acento">
+                <Box sx={{ flexGrow: 1, height: 24, borderRadius: 1, bgcolor: paletteDialogMode === "dark" ? newPaletteForm.secondaryDark : newPaletteForm.secondaryLight, border: "1px solid rgba(128,128,128,0.25)" }} />
+              </Tooltip>
+              <Tooltip title="Fondo General">
+                <Box sx={{ flexGrow: 1, height: 24, borderRadius: 1, bgcolor: paletteDialogMode === "dark" ? newPaletteForm.darkBackground : newPaletteForm.lightBackground, border: "1px solid rgba(128,128,128,0.25)" }} />
+              </Tooltip>
+              <Tooltip title="Sidebar / Header">
+                <Box sx={{ flexGrow: 1, height: 24, borderRadius: 1, bgcolor: paletteDialogMode === "dark" ? newPaletteForm.darkSidebar : newPaletteForm.lightSidebar, border: "1px solid rgba(128,128,128,0.25)" }} />
+              </Tooltip>
+            </Stack>
+
+            {paletteDialogMode === "light" ? (
+              <Grid container spacing={2}>
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <Typography variant="caption" fontWeight={700} display="block" mb={0.5}>
+                    Primario (Modo Claro)
+                  </Typography>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <input
+                      type="color"
+                      value={newPaletteForm.primaryLight}
+                      onChange={(e) => setNewPaletteForm({ ...newPaletteForm, primaryLight: e.target.value })}
+                      style={{ width: 40, height: 36, border: "none", borderRadius: 6, cursor: "pointer", background: "none" }}
+                    />
+                    <TextField
+                      size="small"
+                      fullWidth
+                      value={newPaletteForm.primaryLight}
+                      onChange={(e) => setNewPaletteForm({ ...newPaletteForm, primaryLight: e.target.value })}
+                    />
+                  </Stack>
+                </Grid>
+
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <Typography variant="caption" fontWeight={700} display="block" mb={0.5}>
+                    Secundario / Acento (Claro)
+                  </Typography>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <input
+                      type="color"
+                      value={newPaletteForm.secondaryLight}
+                      onChange={(e) => setNewPaletteForm({ ...newPaletteForm, secondaryLight: e.target.value })}
+                      style={{ width: 40, height: 36, border: "none", borderRadius: 6, cursor: "pointer", background: "none" }}
+                    />
+                    <TextField
+                      size="small"
+                      fullWidth
+                      value={newPaletteForm.secondaryLight}
+                      onChange={(e) => setNewPaletteForm({ ...newPaletteForm, secondaryLight: e.target.value })}
+                    />
+                  </Stack>
+                </Grid>
+
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <Typography variant="caption" fontWeight={700} display="block" mb={0.5}>
+                    Fondo General (Modo Claro)
+                  </Typography>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <input
+                      type="color"
+                      value={newPaletteForm.lightBackground}
+                      onChange={(e) => setNewPaletteForm({ ...newPaletteForm, lightBackground: e.target.value })}
+                      style={{ width: 40, height: 36, border: "none", borderRadius: 6, cursor: "pointer", background: "none" }}
+                    />
+                    <TextField
+                      size="small"
+                      fullWidth
+                      value={newPaletteForm.lightBackground}
+                      onChange={(e) => setNewPaletteForm({ ...newPaletteForm, lightBackground: e.target.value })}
+                    />
+                  </Stack>
+                </Grid>
+
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <Typography variant="caption" fontWeight={700} display="block" mb={0.5}>
+                    Sidebar y Header (Claro)
+                  </Typography>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <input
+                      type="color"
+                      value={newPaletteForm.lightSidebar}
+                      onChange={(e) => setNewPaletteForm({ ...newPaletteForm, lightSidebar: e.target.value })}
+                      style={{ width: 40, height: 36, border: "none", borderRadius: 6, cursor: "pointer", background: "none" }}
+                    />
+                    <TextField
+                      size="small"
+                      fullWidth
+                      value={newPaletteForm.lightSidebar}
+                      onChange={(e) => setNewPaletteForm({ ...newPaletteForm, lightSidebar: e.target.value })}
+                    />
+                  </Stack>
+                </Grid>
+              </Grid>
+            ) : (
+              <Grid container spacing={2}>
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <Typography variant="caption" fontWeight={700} display="block" mb={0.5}>
+                    Primario (Modo Oscuro)
+                  </Typography>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <input
+                      type="color"
+                      value={newPaletteForm.primaryDark}
+                      onChange={(e) => setNewPaletteForm({ ...newPaletteForm, primaryDark: e.target.value })}
+                      style={{ width: 40, height: 36, border: "none", borderRadius: 6, cursor: "pointer", background: "none" }}
+                    />
+                    <TextField
+                      size="small"
+                      fullWidth
+                      value={newPaletteForm.primaryDark}
+                      onChange={(e) => setNewPaletteForm({ ...newPaletteForm, primaryDark: e.target.value })}
+                    />
+                  </Stack>
+                </Grid>
+
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <Typography variant="caption" fontWeight={700} display="block" mb={0.5}>
+                    Secundario / Acento (Oscuro)
+                  </Typography>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <input
+                      type="color"
+                      value={newPaletteForm.secondaryDark}
+                      onChange={(e) => setNewPaletteForm({ ...newPaletteForm, secondaryDark: e.target.value })}
+                      style={{ width: 40, height: 36, border: "none", borderRadius: 6, cursor: "pointer", background: "none" }}
+                    />
+                    <TextField
+                      size="small"
+                      fullWidth
+                      value={newPaletteForm.secondaryDark}
+                      onChange={(e) => setNewPaletteForm({ ...newPaletteForm, secondaryDark: e.target.value })}
+                    />
+                  </Stack>
+                </Grid>
+
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <Typography variant="caption" fontWeight={700} display="block" mb={0.5}>
+                    Fondo General (Modo Oscuro)
+                  </Typography>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <input
+                      type="color"
+                      value={newPaletteForm.darkBackground}
+                      onChange={(e) => setNewPaletteForm({ ...newPaletteForm, darkBackground: e.target.value })}
+                      style={{ width: 40, height: 36, border: "none", borderRadius: 6, cursor: "pointer", background: "none" }}
+                    />
+                    <TextField
+                      size="small"
+                      fullWidth
+                      value={newPaletteForm.darkBackground}
+                      onChange={(e) => setNewPaletteForm({ ...newPaletteForm, darkBackground: e.target.value })}
+                    />
+                  </Stack>
+                </Grid>
+
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <Typography variant="caption" fontWeight={700} display="block" mb={0.5}>
+                    Sidebar y Header (Oscuro)
+                  </Typography>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <input
+                      type="color"
+                      value={newPaletteForm.darkSidebar}
+                      onChange={(e) => setNewPaletteForm({ ...newPaletteForm, darkSidebar: e.target.value })}
+                      style={{ width: 40, height: 36, border: "none", borderRadius: 6, cursor: "pointer", background: "none" }}
+                    />
+                    <TextField
+                      size="small"
+                      fullWidth
+                      value={newPaletteForm.darkSidebar}
+                      onChange={(e) => setNewPaletteForm({ ...newPaletteForm, darkSidebar: e.target.value })}
+                    />
+                  </Stack>
+                </Grid>
+              </Grid>
+            )}
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button
+            onClick={() => {
+              setOpenSavePalette(false);
+              setEditingPaletteId(null);
+            }}
+          >
+            Cancelar
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={editingPaletteId ? <EditIcon /> : <AddIcon />}
+            onClick={handleSaveCustomPalette}
+          >
+            {editingPaletteId ? "Guardar Cambios" : "Guardar Paleta"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* MODAL PARA AGREGAR TIPOGRAFÍA PERSONALIZADA */}
+      <Dialog
+        open={openAddFont}
+        onClose={() => setOpenAddFont(false)}
+        maxWidth="xs"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 3 } }}
+      >
+        <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, fontWeight: 700 }}>
+          <TextFieldsIcon color="primary" />
+          Agregar Tipografía Personalizada
+        </DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={2} sx={{ mt: 0.5 }}>
+            <Typography variant="body2" color="text.secondary">
+              Escribí el nombre de una fuente de Google Fonts o instalada en tu equipo para sumarla al selector.
+            </Typography>
+
+            <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+              {["Montserrat", "Lato", "Nunito", "Ubuntu", "JetBrains Mono", "Fira Sans"].map((sug) => (
+                <Chip
+                  key={sug}
+                  label={sug}
+                  size="small"
+                  variant="outlined"
+                  clickable
+                  onClick={() => {
+                    setNewFontForm((prev) => ({ ...prev, name: sug }));
+                    if (fontError) setFontError("");
+                  }}
+                />
+              ))}
+            </Stack>
+
+            {fontError && (
+              <Alert severity="error" onClose={() => setFontError("")}>
+                {fontError}
+              </Alert>
+            )}
+
+            <TextField
+              label="Nombre de la Tipografía"
+              size="small"
+              fullWidth
+              required
+              autoFocus
+              placeholder="Ej: Montserrat, Lato, JetBrains Mono"
+              value={newFontForm.name}
+              onChange={(e) => {
+                setNewFontForm({ ...newFontForm, name: e.target.value });
+                if (fontError) setFontError("");
+              }}
+            />
+
+            <TextField
+              label="Descripción (opcional)"
+              size="small"
+              fullWidth
+              placeholder="Ej: Tipografía moderna de alta legibilidad"
+              value={newFontForm.desc}
+              onChange={(e) => setNewFontForm({ ...newFontForm, desc: e.target.value })}
+            />
+
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={newFontForm.useGoogleFonts}
+                  onChange={(e) => setNewFontForm({ ...newFontForm, useGoogleFonts: e.target.checked })}
+                  color="primary"
+                />
+              }
+              label="Cargar automáticamente desde Google Fonts"
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={() => setOpenAddFont(false)}>Cancelar</Button>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={handleSaveCustomFont}>
+            Agregar y Aplicar
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* MODAL DE AYUDA CONTEXTUAL */}
       <HelpGuideModal

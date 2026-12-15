@@ -18,18 +18,17 @@ export default function UserForm({ user, prefilledAgente, onClose, onSaved }) {
   const [loadingAgentes, setLoadingAgentes] = useState(false);
   const [error, setError] = useState(null);
 
-  // Inicializamos el formulario.
+  const isEdit = Boolean(user);
+  const isFromAgente = Boolean(prefilledAgente);
 
+  // Inicializamos el formulario: al habilitar acceso desde Agente, la contraseña inicial es igual al correo.
   const [form, setForm] = useState({
     nombre: user?.nombre || prefilledAgente?.apellido_nombre || "",
     email: user?.email || prefilledAgente?.email || "",
-    password: "",
+    password: !user && prefilledAgente?.email ? prefilledAgente.email : "",
     agente_id: user?.agente_id || prefilledAgente?.id || "",
     telegram_chat_id: user?.telegram_chat_id || ""
   });
-
-  const isEdit = Boolean(user);
-  const isFromAgente = Boolean(prefilledAgente);
 
   useEffect(() => {
     if (!isFromAgente) {
@@ -104,13 +103,20 @@ export default function UserForm({ user, prefilledAgente, onClose, onSaved }) {
 
             <TextField
               label={isEdit ? "Nueva Contraseña (Opcional)" : "Contraseña de Acceso"}
-              type="password"
+              type={isFromAgente && !isEdit ? "text" : "password"}
               fullWidth
               required={!isEdit}
+              disabled={isFromAgente && !isEdit}
               autoComplete="new-password"
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
-              helperText={isEdit ? "Dejar en blanco para mantener" : "Asigne una contraseña inicial"}
+              helperText={
+                isEdit
+                  ? "Dejar en blanco para mantener"
+                  : isFromAgente
+                  ? "Igual al correo electrónico. Se enviará un correo con el enlace para cambiar la contraseña."
+                  : "Asigne una contraseña inicial (se enviará correo con enlace para cambiarla)"
+              }
             />
 
             <TextField
@@ -159,7 +165,7 @@ export default function UserForm({ user, prefilledAgente, onClose, onSaved }) {
             disabled={loading}
             startIcon={loading && <CircularProgress size={20} color="inherit" />}
           >
-            {isEdit ? "Actualizar" : "Crear e Vincular"}
+            {isEdit ? "Actualizar" : "Crear y Vincular"}
           </Button>
         </DialogActions>
       </form>

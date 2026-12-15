@@ -20,6 +20,7 @@ from models.usuario import Usuario
 from models.usuario_rol import UsuarioRol
 from models.parametro import Parametro
 from models.snippet import Snippet
+from models.snippet_categoria import SnippetCategoria
 from core.security import hash_password
 
 # ============================================================
@@ -142,39 +143,161 @@ ROLES = {
 }
 
 # ============================================================
-# PARÁMETROS GLOBALES (Task 59)
+# PARÁMETROS GLOBALES ACTIVOS DEL SISTEMA (100% EN USO)
 # ============================================================
 PARAMETROS_SISTEMA = [
+    # ---------------- SEGURIDAD ----------------
     {
         "clave": "JWT_ACCESS_TOKEN_EXPIRE_MINUTES",
         "valor": "60",
         "categoria": "SEGURIDAD",
-        "descripcion": "Tiempo de validez de la sesión en minutos."
+        "descripcion": "Tiempo de validez del token JWT de acceso en minutos."
     },
     {
-        "clave": "FRONTEND_URL",
-        "valor": "http://localhost:5173",
-        "categoria": "SISTEMA",
-        "descripcion": "URL base para enlaces en correos electrónicos."
+        "clave": "REFRESH_TOKEN_EXPIRE_DAYS",
+        "valor": "7",
+        "categoria": "SEGURIDAD",
+        "descripcion": "Días de validez del refresh token antes de exigir nuevo login."
+    },
+    {
+        "clave": "TIME_SESSION",
+        "valor": "60",
+        "categoria": "SEGURIDAD",
+        "descripcion": "Tiempo límite de inactividad de sesión en minutos."
+    },
+    {
+        "clave": "PASSWORD_MIN_LENGTH",
+        "valor": "8",
+        "categoria": "SEGURIDAD",
+        "descripcion": "Longitud mínima obligatoria al restablecer contraseñas."
+    },
+    {
+        "clave": "PASSWORD_RESET_TOKEN_MINUTES",
+        "valor": "60",
+        "categoria": "SEGURIDAD",
+        "descripcion": "Minutos de vigencia del enlace de recuperación de contraseña."
+    },
+    {
+        "clave": "WEBHOOK_API_KEY",
+        "valor": "cicd_default_key",
+        "categoria": "SEGURIDAD",
+        "descripcion": "Clave de API para autenticar disparadores de ejecuciones CI/CD."
+    },
+    # ---------------- CORREO SMTP (SSL/TLS 465) ----------------
+    {
+        "clave": "MAIL_MAILER",
+        "valor": "smtp",
+        "categoria": "NOTIFICACIONES",
+        "descripcion": "Motor de envío de correos (smtp)."
+    },
+    {
+        "clave": "MAIL_SCHEME",
+        "valor": "smtps",
+        "categoria": "NOTIFICACIONES",
+        "descripcion": "Esquema de cifrado SMTP: smtps (SSL/TLS puerto 465) o starttls (puerto 587)."
     },
     {
         "clave": "MAIL_SERVER",
-        "valor": "smtp.gmail.com",
+        "valor": "zimbra.dime.gob.ar",
         "categoria": "NOTIFICACIONES",
-        "descripcion": "Servidor SMTP para envío de correos."
+        "descripcion": "Host del servidor SMTP para recuperación y cambio de contraseña."
     },
     {
         "clave": "MAIL_PORT",
         "valor": "465",
         "categoria": "NOTIFICACIONES",
-        "descripcion": "Puerto del servidor de correo."
+        "descripcion": "Puerto del servidor SMTP (465 para SSL/TLS)."
+    },
+    {
+        "clave": "MAIL_USERNAME",
+        "valor": "hit@dgidd.gob.ar",
+        "categoria": "NOTIFICACIONES",
+        "descripcion": "Usuario de autenticación SMTP (la contraseña se lee de MAIL_PASSWORD en .env)."
     },
     {
         "clave": "MAIL_FROM",
-        "valor": "no-reply@institucion.gob.ar",
+        "valor": "hit@dgidd.gob.ar",
         "categoria": "NOTIFICACIONES",
-        "descripcion": "Email remitente oficial del sistema."
-    }
+        "descripcion": "Dirección de correo remitente (From)."
+    },
+    {
+        "clave": "MAIL_FROM_NAME",
+        "valor": "HIT - DGiDD",
+        "categoria": "NOTIFICACIONES",
+        "descripcion": "Nombre visible del remitente en los correos enviados."
+    },
+    # ---------------- TELEGRAM / ALERTAS ----------------
+    {
+        "clave": "TELEGRAM_NOTIFICATIONS_ENABLED",
+        "valor": "true",
+        "categoria": "NOTIFICACIONES",
+        "descripcion": "Interruptor maestro para habilitar o pausar alertas por Telegram."
+    },
+    {
+        "clave": "SMS_GATEWAY_URL",
+        "valor": "https://api.telegram.org/bot8746634721:AAFcZ-PE51Xc-ePrzXOjpxuyk2zPu7ScV28/sendMessage",
+        "categoria": "NOTIFICACIONES",
+        "descripcion": "Endpoint del bot de Telegram para alertas de incidencias."
+    },
+    {
+        "clave": "SUPPORT_TELEGRAM_CHAT_ID",
+        "valor": "",
+        "categoria": "NOTIFICACIONES",
+        "descripcion": "Chat ID global de Telegram de respaldo cuando el caso/assert no define responsable."
+    },
+    # ---------------- SCHEDULER ----------------
+    {
+        "clave": "SCHEDULER_ENABLED",
+        "valor": "true",
+        "categoria": "SCHEDULER",
+        "descripcion": "Interruptor maestro para habilitar o pausar el worker de ejecuciones programadas."
+    },
+    {
+        "clave": "SCHEDULER_CHECK_INTERVAL_SEC",
+        "valor": "30",
+        "categoria": "SCHEDULER",
+        "descripcion": "Intervalo en segundos con el que el scheduler busca tareas vencidas."
+    },
+    # ---------------- SISTEMA ----------------
+    {
+        "clave": "FRONTEND_URL",
+        "valor": "http://localhost:5173",
+        "categoria": "SISTEMA",
+        "descripcion": "URL base del frontend usada en enlaces de recuperación de contraseña."
+    },
+]
+
+# Claves SMTP que se actualizan automáticamente si ya existían con valores viejos
+PARAMETROS_SMTP_SYNC = {
+    "MAIL_MAILER",
+    "MAIL_SCHEME",
+    "MAIL_SERVER",
+    "MAIL_PORT",
+    "MAIL_USERNAME",
+    "MAIL_FROM",
+    "MAIL_FROM_NAME",
+}
+
+# Parámetros obsoletos / sin uso en código (se limpian de la BD)
+PARAMETROS_OBSOLETOS = [
+    "MAX_LOGIN_ATTEMPTS",
+    "LOCKOUT_TIME_MINUTES",
+    "API_DEFAULT_TIMEOUT_SECONDS",
+    "API_DEFAULT_RETRIES",
+    "MAX_PARALLEL_EXECUTIONS",
+    "EVIDENCE_MAX_FILE_SIZE_MB",
+    "EVIDENCE_ALLOWED_FORMATS",
+    "LOGS_RETENTION_DAYS",
+    "NOTIFICATIONS_ENABLED",
+    "NOTIFY_ON_FAILURE_ONLY",
+    "ALERT_CRITICAL_EMAILS",
+    "PDF_ORGANIZATION_NAME",
+    "PDF_REPORT_HEADER_TITLE",
+    "PDF_REPORT_FOOTER_NOTE",
+    "PDF_INCLUDE_SCREENSHOTS",
+    "SYSTEM_NAME",
+    "DEFAULT_PAGE_SIZE",
+    "SPELLCHECK_DEFAULT_ACTIVE",
 ]
 
 # ============================================================
@@ -397,7 +520,134 @@ SNIPPETS_SISTEMA = [
         "operador": "not_equals",
         "valor_esperado": "",
         "mensaje_error": "Token CSRF ausente o inválido."
+    },
+
+    # 🐘 Validaciones Laravel / PHP (Web)
+    {
+        "nombre": "laravel_csrf_en_html",
+        "descripcion": "Verifica que la vista HTML de Laravel incluya el meta tag csrf-token.",
+        "categoria": "Validaciones Laravel / PHP (Web)",
+        "tipo": "body_contains",
+        "expresion": "",
+        "operador": "contains",
+        "valor_esperado": 'name="csrf-token"',
+        "mensaje_error": "La vista Laravel no incluyó el meta csrf-token necesario para enviar formularios."
+    },
+    {
+        "nombre": "laravel_cookie_sesion",
+        "descripcion": "Verifica que Laravel emita la cookie XSRF-TOKEN / sesión en la respuesta.",
+        "categoria": "Validaciones Laravel / PHP (Web)",
+        "tipo": "header",
+        "expresion": "set-cookie",
+        "operador": "contains",
+        "valor_esperado": "XSRF-TOKEN=",
+        "mensaje_error": "Laravel no emitió cookie de sesión / XSRF-TOKEN en la respuesta."
+    },
+    {
+        "nombre": "laravel_login_fortify_ok",
+        "descripcion": "Valida respuesta JSON exitosa de login en Laravel Fortify (con Accept: application/json).",
+        "categoria": "Validaciones Laravel / PHP (Web)",
+        "tipo": "jsonpath",
+        "expresion": "$.two_factor",
+        "operador": "equals",
+        "valor_esperado": "false",
+        "mensaje_error": "El login en Laravel Fortify no retornó sesión válida (two_factor: false)."
+    },
+    {
+        "nombre": "laravel_sin_error_csrf_419",
+        "descripcion": "Detecta el error 419 Page Expired por token CSRF inválido o cookie desincronizada.",
+        "categoria": "Validaciones Laravel / PHP (Web)",
+        "tipo": "status_code",
+        "expresion": "",
+        "operador": "not_equals",
+        "valor_esperado": "419",
+        "mensaje_error": "Error 419 Page Expired: token CSRF ausente, vencido o cookie de sesión desincronizada."
+    },
+    {
+        "nombre": "laravel_sin_excepcion_php",
+        "descripcion": "Asegura que la respuesta HTML no exponga un stacktrace interno de Laravel/PHP.",
+        "categoria": "Validaciones Laravel / PHP (Web)",
+        "tipo": "body_contains",
+        "expresion": "",
+        "operador": "not_contains",
+        "valor_esperado": "Illuminate\\",
+        "mensaje_error": "La respuesta HTML expuso una excepción interna de Laravel (Illuminate\\...)."
+    },
+    {
+        "nombre": "laravel_ruta_protegida_302",
+        "descripcion": "Verifica que una ruta privada sin sesión redirija correctamente a /login (302).",
+        "categoria": "Validaciones Laravel / PHP (Web)",
+        "tipo": "header",
+        "expresion": "location",
+        "operador": "contains",
+        "valor_esperado": "/login",
+        "mensaje_error": "La ruta protegida de Laravel no redirigió a /login al acceder sin sesión."
+    },
+
+    # ⚡ Rendimiento y SQL (Performance)
+    {
+        "nombre": "sla_respuesta_menor_500ms",
+        "descripcion": "Valida que el tiempo de respuesta de la petición HTTP sea menor a 500 ms (SLA estándar).",
+        "categoria": "Rendimiento y SQL (Performance)",
+        "tipo": "response_time_ms",
+        "expresion": "",
+        "operador": "less_than",
+        "valor_esperado": "500",
+        "mensaje_error": "La latencia de respuesta superó el umbral SLA de 500 ms."
+    },
+    {
+        "nombre": "benchmark_p95_menor_800ms",
+        "descripcion": "En Modo Benchmark HTTP, valida que el Percentil 95 (P95) se mantenga por debajo de 800 ms.",
+        "categoria": "Rendimiento y SQL (Performance)",
+        "tipo": "response_time_ms",
+        "expresion": "p95",
+        "operador": "less_than",
+        "valor_esperado": "800",
+        "mensaje_error": "El Percentil 95 (P95) del Benchmark superó los 800 ms."
+    },
+    {
+        "nombre": "postgres_sin_seq_scan",
+        "descripcion": "Con EXPLAIN ANALYZE activado en Paso SQL, valida que PostgreSQL no realice Sequential Scan.",
+        "categoria": "Rendimiento y SQL (Performance)",
+        "tipo": "jsonpath",
+        "expresion": "$.explain_analyze.has_seq_scan",
+        "operador": "equals",
+        "valor_esperado": "false",
+        "mensaje_error": "PostgreSQL ejecutó un Sequential Scan (falta índice o consulta no optimizada)."
+    },
+    {
+        "nombre": "ui_debounce_peticiones_ok",
+        "descripcion": "En Paso UI Playwright, valida que el debounce limite la cantidad de peticiones HTTP a máximo 3.",
+        "categoria": "Rendimiento y SQL (Performance)",
+        "tipo": "jsonpath",
+        "expresion": "$.ui_metrics.network_requests_count",
+        "operador": "lte",
+        "valor_esperado": "3",
+        "mensaje_error": "El buscador disparó demasiadas peticiones HTTP (posible falta de debounce)."
+    },
+    {
+        "nombre": "ui_cero_errores_red",
+        "descripcion": "En Paso UI Playwright, verifica que ninguna petición XHR/Fetch haya fallado (HTTP 4xx/5xx).",
+        "categoria": "Rendimiento y SQL (Performance)",
+        "tipo": "jsonpath",
+        "expresion": "$.ui_metrics.network_errors",
+        "operador": "equals",
+        "valor_esperado": "0",
+        "mensaje_error": "Se detectaron errores HTTP en peticiones XHR/Fetch durante la prueba de UI."
     }
+]
+
+# ============================================================
+# CATEGORÍAS BASE DE SNIPPETS QA
+# ============================================================
+SNIPPET_CATEGORIAS_BASE = [
+    ("Validaciones de Datos", "Reglas genéricas de formato, rangos, tipos de dato y campos obligatorios."),
+    ("Autenticación", "Validaciones de login, tokens JWT, doble factor (MFA) y cierre de sesión."),
+    ("Validaciones de API", "Aserciones para respuestas HTTP, esquemas JSON, cabeceras y paginación."),
+    ("Validaciones de Seguridad", "Controles contra SQL Injection, XSS, CSRF y endurecimiento de respuestas."),
+    ("Validaciones Laravel / PHP (Web)", "Plantillas para sistemas web Laravel/Livewire/Fortify (CSRF, cookies, 419, redirecciones 302 y excepciones PHP)."),
+    ("Rendimiento y SQL (Performance)", "Validaciones de SLA en milisegundos, Percentil 95 (P95) en Modo Benchmark y detección de Sequential Scan en PostgreSQL."),
+    ("General", "Categoría general para plantillas de validación reutilizables."),
 ]
 
 # ============================================================
@@ -414,6 +664,7 @@ def reset_sequences_if_empty(db: Session):
         ("usuario", Usuario, "usuario_id_seq"),
         ("usuario_rol", UsuarioRol, "usuario_rol_id_seq"),
         ("parametro", Parametro, "parametro_id_seq"),
+        ("snippet_categoria", SnippetCategoria, "snippet_categoria_id_seq"),
         ("snippet", Snippet, "snippet_id_seq"),
     ]
     for nombre_tabla, modelo, secuencia in tablas:
@@ -467,18 +718,48 @@ def run_seed():
                     db.add(RolPermiso(rol_id=rol.id, permiso_id=permiso.id))
                     db.commit()
 
-    print("==> Creando parámetros de configuración...")
+    print("==> Sincronizando parámetros de configuración activos...")
     for p_data in PARAMETROS_SISTEMA:
         existe = db.query(Parametro).filter_by(clave=p_data["clave"]).first()
         if not existe:
             db.add(Parametro(**p_data))
             db.commit()
+        elif p_data["clave"] in PARAMETROS_SMTP_SYNC:
+            existe.valor = p_data["valor"]
+            existe.categoria = p_data["categoria"]
+            existe.descripcion = p_data["descripcion"]
+            db.commit()
+
+    print("==> Limpiando parámetros obsoletos sin uso...")
+    eliminados = (
+        db.query(Parametro)
+        .filter(Parametro.clave.in_(PARAMETROS_OBSOLETOS))
+        .delete(synchronize_session=False)
+    )
+    if eliminados:
+        db.commit()
+        print(f"    -> {eliminados} parámetro(s) obsoleto(s) eliminado(s).")
 
     print("==> Poblando biblioteca de Snippets QA...")
     for s_data in SNIPPETS_SISTEMA:
         existe = db.query(Snippet).filter_by(nombre=s_data["nombre"]).first()
         if not existe:
             db.add(Snippet(**s_data, activo=True))
+            db.commit()
+
+    print("==> Sincronizando categorías dinámicas de Snippets QA...")
+    for cat_nombre, cat_desc in SNIPPET_CATEGORIAS_BASE:
+        existe_cat = db.query(SnippetCategoria).filter(SnippetCategoria.nombre.ilike(cat_nombre)).first()
+        if not existe_cat:
+            db.add(SnippetCategoria(nombre=cat_nombre, descripcion=cat_desc, activo=True))
+            db.commit()
+
+    # Asegurar que cualquier categoría ya existente en la tabla snippet figure en el catálogo
+    categorias_en_uso = [row[0] for row in db.query(Snippet.categoria).distinct().all() if row[0]]
+    for cat_nombre in categorias_en_uso:
+        existe_cat = db.query(SnippetCategoria).filter(SnippetCategoria.nombre.ilike(cat_nombre)).first()
+        if not existe_cat:
+            db.add(SnippetCategoria(nombre=cat_nombre, descripcion="Categoría importada automáticamente desde snippets existentes.", activo=True))
             db.commit()
 
     print("==> Creando usuario administrador inicial...")

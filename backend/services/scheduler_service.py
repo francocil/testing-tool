@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from db.session import SessionLocal
 from models.scheduler_job import SchedulerJob
 from models.caso_prueba import CasoPrueba
+from models.parametro import Parametro
 from services.notificacion_service import resolver_destinatario_telegram
 
 logger = logging.getLogger("scheduler_service")
@@ -236,29 +237,47 @@ def ejecutar_trabajo_programado(db: Session, caso_id: int) -> dict:
                 db.rollback()
         return {"status": "error", "error": str(ex), "job_pausado": False}
 
+def _get_scheduler_params(db: Session) -> tuple[bool, int]:
+    enabled = True
+    interval_sec = 30
+    try:
+        p_en = db.query(Parametro).filter(Parametro.clave == "SCHEDULER_ENABLED").first()
+        if p_en and p_en.valor is not None:
+            enabled = str(p_en.valor).strip().lower() in ("true", "1", "yes", "si", "on")
+        p_int = db.query(Parametro).filter(Parametro.clave == "SCHEDULER_CHECK_INTERVAL_SEC").first()
+        if p_int and p_int.valor and str(p_int.valor).strip().isdigit():
+            interval_sec = max(5, int(str(p_int.valor).strip()))
+    except Exception as ex:
+        logger.warning(f"[SCHEDULER PARAMS] Error leyendo parámetros globales: {ex}")
+    return enabled, interval_sec
+
+
 async def _scheduler_loop():
-    logger.info("[SCHEDULER WORKER] Bucle de segundo plano iniciado (chequeo cada 10s).")
+    logger.info("[SCHEDULER WORKER] Bucle de segundo plano iniciado (intervalo dinámico por parámetro global).")
     while True:
+        sleep_sec = 30
         try:
             db = SessionLocal()
             try:
-                now = datetime.now()
-                jobs_vencidos = db.query(SchedulerJob).filter(
-                    SchedulerJob.activo == True,
-                    or_(
-                        SchedulerJob.proxima_ejecucion == None,
-                        SchedulerJob.proxima_ejecucion <= now
-                    )
-                ).all()
+                enabled, sleep_sec = _get_scheduler_params(db)
+                if enabled:
+                    now = datetime.now()
+                    jobs_vencidos = db.query(SchedulerJob).filter(
+                        SchedulerJob.activo == True,
+                        or_(
+                            SchedulerJob.proxima_ejecucion == None,
+                            SchedulerJob.proxima_ejecucion <= now
+                        )
+                    ).all()
 
-                for job in jobs_vencidos:
-                    logger.info(f"[SCHEDULER WORKER] Ejecutando trabajo programado para caso #{job.caso_id}")
-                    ejecutar_trabajo_programado(db, job.caso_id)
+                    for job in jobs_vencidos:
+                        logger.info(f"[SCHEDULER WORKER] Ejecutando trabajo programado para caso #{job.caso_id}")
+                        ejecutar_trabajo_programado(db, job.caso_id)
             finally:
                 db.close()
         except Exception as ex:
             logger.error(f"[SCHEDULER WORKER ERROR] {ex}")
-        await asyncio.sleep(10)
+        await asyncio.sleep(sleep_sec)
 
 def start_scheduler_worker():
     global _scheduler_task

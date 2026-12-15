@@ -200,20 +200,33 @@ def delete_api(db: Session, api_id: int) -> None:
 # ============================================================
 def test_api_call(data: ApiTestRequest) -> ApiTestResponse:
     url = data.base_url.rstrip("/") + "/" + data.endpoint.lstrip("/")
+    allow_redirects = True if data.allow_redirects is None else bool(data.allow_redirects)
     try:
         response = requests.request(
             method=data.metodo,
             url=url,
             headers=data.headers or {},
-            json=data.body or None,
-            timeout=data.timeout or 10
+            json=data.body if (data.body is not None and data.body != {}) else None,
+            timeout=data.timeout or 10,
+            allow_redirects=allow_redirects,
         )
+        redirect_chain = [
+            {
+                "status_code": r.status_code,
+                "url": r.url,
+                "location": r.headers.get("Location"),
+            }
+            for r in (response.history or [])
+        ]
         return ApiTestResponse(
             status_code=response.status_code,
             headers=dict(response.headers),
             body=response.json() if "application/json" in response.headers.get("Content-Type", "") else response.text,
             ok=response.ok,
-            elapsed_ms=int(response.elapsed.total_seconds() * 1000)
+            elapsed_ms=int(response.elapsed.total_seconds() * 1000),
+            final_url=response.url,
+            redirected=len(redirect_chain) > 0,
+            redirect_chain=redirect_chain,
         )
     except Exception as e:
         return ApiTestResponse(
@@ -221,5 +234,8 @@ def test_api_call(data: ApiTestRequest) -> ApiTestResponse:
             headers={},
             body=str(e),
             ok=False,
-            elapsed_ms=0
+            elapsed_ms=0,
+            final_url=url,
+            redirected=False,
+            redirect_chain=[],
         )

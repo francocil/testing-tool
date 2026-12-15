@@ -26,7 +26,10 @@ import {
   Tabs,
   Tab,
   InputAdornment,
+  FormControlLabel,
+  Switch,
 } from "@mui/material";
+import { copyTextToClipboard } from "../../utils/curlBuilder";
 
 // Icons
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -57,6 +60,9 @@ export default function ApiTester() {
   const [loadingApi, setLoadingApi] = useState(false);
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState(0); // 0=body, 1=headers, 2=config
+  const [allowRedirects, setAllowRedirects] = useState(false);
+  const [pasosEjemplo, setPasosEjemplo] = useState([]);
+  const [selectedPasoEjemplo, setSelectedPasoEjemplo] = useState("");
 
   // Cargar datos de la API si viene el parámetro ?api=ID
   useEffect(() => {
@@ -79,6 +85,14 @@ export default function ApiTester() {
 
         if (api.body_ejemplo && Object.keys(api.body_ejemplo).length > 0) {
           setBody(JSON.stringify(api.body_ejemplo, null, 2));
+        }
+
+        // Cargar pasos vinculados que tengan headers/body de ejemplo
+        try {
+          const pasosRes = await axios.get(`/apis/${apiId}/pasos-ejemplo`);
+          setPasosEjemplo(Array.isArray(pasosRes.data) ? pasosRes.data : []);
+        } catch {
+          setPasosEjemplo([]);
         }
       } catch (err) {
         console.error("Error precargando API para tester:", err);
@@ -104,10 +118,36 @@ export default function ApiTester() {
     }
   };
 
-  const copiarRespuesta = (texto) => {
-    navigator.clipboard.writeText(texto);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const copiarRespuesta = async (texto) => {
+    const ok = await copyTextToClipboard(texto);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  const aplicarPasoEjemplo = (pasoIdStr) => {
+    setSelectedPasoEjemplo(pasoIdStr);
+    const paso = pasosEjemplo.find((p) => String(p.id) === String(pasoIdStr));
+    if (!paso) return;
+
+    if (Array.isArray(paso.headers) && paso.headers.length > 0) {
+      const hObj = {};
+      paso.headers.forEach((h) => {
+        if (h?.key) hObj[h.key] = h.value ?? "";
+      });
+      if (Object.keys(hObj).length > 0) {
+        setHeaders(JSON.stringify(hObj, null, 2));
+      }
+    }
+
+    if (paso.body_raw && paso.body_raw.trim()) {
+      try {
+        setBody(JSON.stringify(JSON.parse(paso.body_raw), null, 2));
+      } catch {
+        setBody(paso.body_raw);
+      }
+    }
   };
 
   const enviar = async () => {
@@ -142,6 +182,7 @@ export default function ApiTester() {
         endpoint,
         headers: parsedHeaders,
         body: parsedBody,
+        allow_redirects: allowRedirects,
       });
 
       setResponse(res.data);
@@ -228,6 +269,52 @@ export default function ApiTester() {
 
       {/* Barra de Solicitud (Request Bar) */}
       <Paper elevation={3} sx={{ p: 2.5, mb: 3, borderRadius: 3, maxWidth: "100%", overflow: "hidden" }}>
+        <Stack
+          direction={{ xs: "column", sm: "row" }}
+          justifyContent="space-between"
+          alignItems={{ xs: "flex-start", sm: "center" }}
+          spacing={1.5}
+          sx={{ mb: 2 }}
+        >
+          <Tooltip title="Desactivado por defecto para detectar redirecciones HTTP 301/302 (ej. rechazo de login) en vez de seguirlas automáticamente hasta un 200 HTML">
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  checked={allowRedirects}
+                  onChange={(e) => setAllowRedirects(e.target.checked)}
+                />
+              }
+              label={
+                <Typography variant="body2" fontWeight={600}>
+                  Seguir redirecciones (301/302)
+                </Typography>
+              }
+            />
+          </Tooltip>
+
+          {pasosEjemplo.length > 0 && (
+            <FormControl size="small" sx={{ minWidth: 280 }}>
+              <InputLabel id="paso-ejemplo-label">Precargar Headers/Body desde Paso</InputLabel>
+              <Select
+                labelId="paso-ejemplo-label"
+                label="Precargar Headers/Body desde Paso"
+                value={selectedPasoEjemplo}
+                onChange={(e) => aplicarPasoEjemplo(e.target.value)}
+              >
+                <MenuItem value="">
+                  <em>-- Seleccionar paso vinculado --</em>
+                </MenuItem>
+                {pasosEjemplo.map((p) => (
+                  <MenuItem key={p.id} value={String(p.id)}>
+                    Paso #{p.id} · {p.nombre}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          )}
+        </Stack>
+
         <Grid container spacing={2} alignItems="center">
           <Grid size={{ xs: 12, sm: 3, md: 2 }} sx={{ minWidth: 0 }}>
             <FormControl fullWidth size="small">
@@ -422,6 +509,15 @@ export default function ApiTester() {
                   variant="outlined"
                   size="small"
                 />
+
+                {response.redirected && (
+                  <Chip
+                    label={`Redirigido (${response.redirect_chain?.map((r) => r.status_code).join(" → ")} → ${response.status_code})`}
+                    color="warning"
+                    size="small"
+                    sx={{ fontWeight: 700 }}
+                  />
+                )}
               </Stack>
 
               <Stack direction="row" spacing={1}>
@@ -442,6 +538,21 @@ export default function ApiTester() {
                 </Button>
               </Stack>
             </Stack>
+
+            {response.redirected && (
+              <Alert severity="warning" sx={{ mt: 1.5 }}>
+                <strong>Atención — Respuesta redirigida:</strong> El servidor devolvió{" "}
+                {response.redirect_chain?.map((r) => `HTTP ${r.status_code} (${r.location || r.url})`).join(" → ")}{" "}
+                y terminó en <code>{response.final_url}</code> (HTTP {response.status_code}). Desactivá <em>«Seguir redirecciones»</em> para ver la respuesta original sin redirigir.
+              </Alert>
+            )}
+
+            {!response.redirected && response.status_code >= 300 && response.status_code < 400 && (
+              <Alert severity="info" sx={{ mt: 1.5 }}>
+                <strong>Redirección detectada (HTTP {response.status_code}):</strong> El servidor intentó redirigir a{" "}
+                <code>{response.headers?.Location || response.headers?.location || "otra URL"}</code>. Esto suele indicar credenciales faltantes, falta de token CSRF o sesión no autenticada.
+              </Alert>
+            )}
           </Box>
 
           {/* Pestañas para Response */}

@@ -82,6 +82,11 @@ def resolver_destinatario_telegram(
 
     return None, resp_nombre or "Responsable QA"
 
+def _telegram_habilitado(db: Session) -> bool:
+    val = _obtener_parametro_global(db, "TELEGRAM_NOTIFICATIONS_ENABLED", "true")
+    return str(val).strip().lower() in ("true", "1", "yes", "si", "on")
+
+
 def despachar_incidencia_assert(
     db: Session,
     caso_nom: str,
@@ -90,6 +95,10 @@ def despachar_incidencia_assert(
     response_info: Any = None,
     caso_id: Optional[int] = None
 ) -> dict:
+    if not _telegram_habilitado(db):
+        logger.info("[NOTIF] TELEGRAM_NOTIFICATIONS_ENABLED=false. Envío de alerta omitido.")
+        return {"despachado": False, "motivo": "Notificaciones de Telegram desactivadas por parámetro global"}
+
     chat_id, resp_nombre = resolver_destinatario_telegram(db, assert_item=assert_item, caso_id=caso_id)
     if not chat_id:
         logger.info("[NOTIF] Sin destinatario de Telegram configurado en Assert, Caso o Parámetro Global. Se omite envío.")
@@ -143,6 +152,10 @@ def despachar_incidencia_error_tecnico(
     paso_nom: str,
     error_msg: str
 ) -> dict:
+    if not _telegram_habilitado(db):
+        logger.info("[NOTIF TECHNICAL] TELEGRAM_NOTIFICATIONS_ENABLED=false. Envío omitido.")
+        return {"despachado": False, "motivo": "Notificaciones de Telegram desactivadas por parámetro global"}
+
     caso = db.query(CasoPrueba).filter(CasoPrueba.id == caso_id).first() if caso_id else None
     caso_nom = getattr(caso, "nombre", f"Caso #{caso_id}") if caso else "Caso de Prueba"
 

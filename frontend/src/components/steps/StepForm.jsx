@@ -176,7 +176,15 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
       db_port: "",
       db_name: "",
       db_user: "",
-      db_password: ""
+      db_password: "",
+      benchmark_iteraciones: 1,
+      benchmark_concurrencia: 1,
+      sql_explain_analyze: false,
+      ui_url: "",
+      ui_network_filter: "",
+      ui_timeout_ms: 15000,
+      ui_capturar_pantalla: true,
+      ui_acciones: []
     },
     extraccion_contexto: {}
   });
@@ -290,7 +298,15 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
           db_port: pj.db_port || "",
           db_name: pj.db_name || "",
           db_user: pj.db_user || "",
-          db_password: pj.db_password || ""
+          db_password: pj.db_password || "",
+          benchmark_iteraciones: Number(pj.benchmark_iteraciones) || 1,
+          benchmark_concurrencia: Number(pj.benchmark_concurrencia) || 1,
+          sql_explain_analyze: Boolean(pj.sql_explain_analyze),
+          ui_url: pj.ui_url || "",
+          ui_network_filter: pj.ui_network_filter || "",
+          ui_timeout_ms: Number(pj.ui_timeout_ms) || 15000,
+          ui_capturar_pantalla: pj.ui_capturar_pantalla !== false,
+          ui_acciones: Array.isArray(pj.ui_acciones) ? pj.ui_acciones : []
         },
         extraccion_contexto: baseData.extraccion_contexto || {}
       });
@@ -326,7 +342,15 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
           db_port: "",
           db_name: "",
           db_user: "",
-          db_password: ""
+          db_password: "",
+          benchmark_iteraciones: 1,
+          benchmark_concurrencia: 1,
+          sql_explain_analyze: false,
+          ui_url: "",
+          ui_network_filter: "",
+          ui_timeout_ms: 15000,
+          ui_capturar_pantalla: true,
+          ui_acciones: []
         },
         extraccion_contexto: {}
       });
@@ -364,7 +388,42 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
     }));
   };
 
+  const [bodyJsonError, setBodyJsonError] = useState("");
+
+  const handleFormatBodyJson = () => {
+    const raw = (form.parametros_json?.body_raw || "").trim();
+    if (!raw) {
+      setBodyJsonError("");
+      return;
+    }
+    try {
+      // Preserva variables {{var}} sin comillas (ej: "id": {{tramite_id}}) durante el parseo
+      const placeholders = [];
+      const sanitized = raw.replace(/:\s*(\{\{[^{}]+\}\})/g, (_, token) => {
+        const idx = placeholders.length;
+        placeholders.push(token);
+        return `: "__QA_VAR_${idx}__"`;
+      });
+      const parsed = JSON.parse(sanitized);
+      let formatted = JSON.stringify(parsed, null, 2);
+      placeholders.forEach((token, idx) => {
+        formatted = formatted.replace(`"__QA_VAR_${idx}__"`, token);
+      });
+      setForm((prev) => ({
+        ...prev,
+        parametros_json: {
+          ...prev.parametros_json,
+          body_raw: formatted,
+        },
+      }));
+      setBodyJsonError("");
+    } catch (err) {
+      setBodyJsonError(`JSON inválido: ${err.message}`);
+    }
+  };
+
   const handleHttpBodyChange = (e) => {
+    if (bodyJsonError) setBodyJsonError("");
     const val = e.target.value;
     setForm((prev) => ({
       ...prev,
@@ -658,6 +717,7 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
                   <MenuItem value="simulado">🎭 Ejecución Simulada (Mock API)</MenuItem>
                   <MenuItem value="sql">🔌 Consulta / Comando SQL BD</MenuItem>
                   <MenuItem value="script">🐍 Script Python Personalizado</MenuItem>
+                  <MenuItem value="ui_playwright">🌐 Navegador / UI Real (Playwright)</MenuItem>
                 </TextField>
               </Grid>
               <Grid size={{ xs: 12, sm: 8 }}>
@@ -886,6 +946,20 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
 
                   {apiTab === 2 && (
                     <Box>
+                      <Stack direction="row" justifyContent="space-between" alignItems="center" mb={0.75}>
+                        <Typography variant="caption" fontWeight={700} color="text.secondary">
+                          Body / Payload (JSON)
+                        </Typography>
+                        <Tooltip title="Formatear JSON (Auto-indentar)">
+                          <IconButton
+                            size="small"
+                            color="primary"
+                            onClick={handleFormatBodyJson}
+                          >
+                            <AutoFixHighIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      </Stack>
                       <TextField
                         fullWidth
                         multiline
@@ -894,8 +968,12 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
                         placeholder={BODY_RAW_PLACEHOLDER}
                         value={form.parametros_json.body_raw}
                         onChange={handleHttpBodyChange}
-                        inputProps={{ style: { fontFamily: "monospace" } }}
-                        helperText={"Soporta sintaxis JSONPath e inyección de variables dinámicas mediante {{variable}}."}
+                        error={Boolean(bodyJsonError)}
+                        inputProps={{ spellCheck: false, style: { fontFamily: "monospace" } }}
+                        helperText={
+                          bodyJsonError ||
+                          "Soporta sintaxis JSONPath e inyección de variables dinámicas mediante {{variable}}."
+                        }
                       />
                     </Box>
                   )}
@@ -946,7 +1024,345 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
                     </Paper>
                   )}
                 </Box>
+
+                {/* MODO BENCHMARK / CARGA HTTP (ETAPA 1) */}
+                <Paper
+                  variant="outlined"
+                  sx={{
+                    mt: 2,
+                    p: 2,
+                    borderRadius: 2,
+                    bgcolor: isDark ? "rgba(132, 207, 237, 0.04)" : "rgba(0, 92, 162, 0.03)",
+                    borderColor: (form.parametros_json.benchmark_iteraciones || 1) > 1 ? "primary.main" : "divider",
+                  }}
+                >
+                  <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1}>
+                    <Typography variant="subtitle2" fontWeight={700} color="primary">
+                      ⚡ Modo Benchmark / Prueba de Carga HTTP (Opcional)
+                    </Typography>
+                    <Chip
+                      size="small"
+                      color={(form.parametros_json.benchmark_iteraciones || 1) > 1 ? "primary" : "default"}
+                      variant="outlined"
+                      label={
+                        (form.parametros_json.benchmark_iteraciones || 1) > 1
+                          ? `Activo (${form.parametros_json.benchmark_iteraciones} req × ${form.parametros_json.benchmark_concurrencia || 1} hilos)`
+                          : "Ejecución simple (1 petición)"
+                      }
+                    />
+                  </Stack>
+                  <Typography variant="caption" color="text.secondary" display="block" mb={1.5}>
+                    Dejá <strong>1</strong> para una llamada normal. Si ponés más de 1 iteración, el motor calcula automáticamente <strong>Min, Promedio, P50, P95, Máx, RPS y % Error</strong> (incluidos en el Reporte PDF y evaluables con Asserts <code>response_time_ms</code>).
+                  </Typography>
+                  <Grid container spacing={2}>
+                    <Grid size={{ xs: 12, sm: 6 }}>
+                      <TextField
+                        label="Iteraciones (Total de peticiones)"
+                        type="number"
+                        size="small"
+                        fullWidth
+                        inputProps={{ min: 1, max: 200 }}
+                        value={form.parametros_json.benchmark_iteraciones ?? 1}
+                        onChange={(e) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            parametros_json: {
+                              ...prev.parametros_json,
+                              benchmark_iteraciones: Math.max(1, Math.min(200, Number(e.target.value) || 1)),
+                            },
+                          }))
+                        }
+                        helperText="1 = normal | 2 a 200 = modo Benchmark"
+                      />
+                    </Grid>
+                    <Grid size={{ xs: 12, sm: 6 }}>
+                      <TextField
+                        label="Concurrencia (Hilos simultáneos)"
+                        type="number"
+                        size="small"
+                        fullWidth
+                        inputProps={{ min: 1, max: 20 }}
+                        disabled={(form.parametros_json.benchmark_iteraciones || 1) <= 1}
+                        value={form.parametros_json.benchmark_concurrencia ?? 1}
+                        onChange={(e) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            parametros_json: {
+                              ...prev.parametros_json,
+                              benchmark_concurrencia: Math.max(1, Math.min(20, Number(e.target.value) || 1)),
+                            },
+                          }))
+                        }
+                        helperText="Cantidad de usuarios/peticiones en paralelo (máx. 20)"
+                      />
+                    </Grid>
+                  </Grid>
+                </Paper>
               </Box>
+            )}
+
+            {form.tipo === "ui_playwright" && (
+              <Paper
+                variant="outlined"
+                sx={{
+                  p: 2.5,
+                  borderRadius: 2.5,
+                  borderColor: "info.main",
+                  bgcolor: isDark ? "rgba(132, 207, 237, 0.04)" : "rgba(0, 92, 162, 0.02)",
+                }}
+              >
+                <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ xs: "flex-start", sm: "center" }} spacing={1} mb={2}>
+                  <Typography variant="subtitle2" fontWeight={700} color="primary">
+                    🌐 Automatización de Navegador / UI Real (Playwright Chromium Headless)
+                  </Typography>
+                  <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          parametros_json: {
+                            ...prev.parametros_json,
+                            ui_network_filter: "/livewire",
+                            ui_acciones: [
+                              { tipo: "wait_selector", selector: "input[type='search']", valor: "", delay_ms: 0 },
+                              { tipo: "reset_network_counter", selector: "", valor: "", delay_ms: 0 },
+                              { tipo: "type", selector: "input[type='search']", valor: "administrac", delay_ms: 40 },
+                              { tipo: "wait_ms", selector: "", valor: "1000", delay_ms: 0 },
+                              { tipo: "assert_text", selector: "table tbody", valor: "administrac", delay_ms: 0 },
+                            ],
+                          },
+                        }))
+                      }
+                    >
+                      ⚡ Plantilla Debounce
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      color="secondary"
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          parametros_json: {
+                            ...prev.parametros_json,
+                            ui_acciones: [
+                              { tipo: "fill", selector: "input[type='email']", valor: "usuario@gob.ar", delay_ms: 0 },
+                              { tipo: "fill", selector: "input[type='password']", valor: "Clave123!", delay_ms: 0 },
+                              { tipo: "click", selector: "button[type='submit']", valor: "", delay_ms: 0 },
+                              { tipo: "wait_ms", selector: "", valor: "1500", delay_ms: 0 },
+                            ],
+                          },
+                        }))
+                      }
+                    >
+                      🔐 Plantilla Login UI
+                    </Button>
+                  </Stack>
+                </Stack>
+
+                <Grid container spacing={1.5} mb={2}>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField
+                      label="URL Inicial del Navegador"
+                      size="small"
+                      fullWidth
+                      placeholder="https://sag.mecontuc.gob.ar/admin/login"
+                      value={form.parametros_json.ui_url || ""}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          parametros_json: { ...prev.parametros_json, ui_url: e.target.value },
+                        }))
+                      }
+                      helperText="Soporta {{base_url}} y variables de contexto."
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 3 }}>
+                    <TextField
+                      label="Filtro Red XHR/Fetch"
+                      size="small"
+                      fullWidth
+                      placeholder="ej: /livewire o /api/"
+                      value={form.parametros_json.ui_network_filter || ""}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          parametros_json: { ...prev.parametros_json, ui_network_filter: e.target.value },
+                        }))
+                      }
+                      helperText="Vacío = cuenta todas las XHR/Fetch"
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 3 }}>
+                    <TextField
+                      label="Timeout por acción (ms)"
+                      type="number"
+                      size="small"
+                      fullWidth
+                      inputProps={{ min: 2000, max: 60000 }}
+                      value={form.parametros_json.ui_timeout_ms ?? 15000}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          parametros_json: { ...prev.parametros_json, ui_timeout_ms: Number(e.target.value) || 15000 },
+                        }))
+                      }
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12 }}>
+                    <FormControlLabel
+                      control={
+                        <Switch
+                          color="primary"
+                          checked={form.parametros_json.ui_capturar_pantalla !== false}
+                          onChange={(e) =>
+                            setForm((prev) => ({
+                              ...prev,
+                              parametros_json: { ...prev.parametros_json, ui_capturar_pantalla: e.target.checked },
+                            }))
+                          }
+                        />
+                      }
+                      label="📸 Capturar pantalla automáticamente al finalizar (se adjunta como evidencia y en el Reporte PDF)"
+                    />
+                  </Grid>
+                </Grid>
+
+                <Typography variant="caption" fontWeight={700} color="primary" display="block" mb={1}>
+                  Secuencia de Acciones en el Navegador (en orden):
+                </Typography>
+
+                <Stack spacing={1.25} mb={1.5}>
+                  {(form.parametros_json.ui_acciones || []).map((act, idx) => (
+                    <Grid container spacing={1} key={idx} alignItems="center">
+                      <Grid size={{ xs: 12, sm: 3 }}>
+                        <TextField
+                          select
+                          size="small"
+                          fullWidth
+                          label={`#${idx + 1} Acción`}
+                          value={act.tipo || "click"}
+                          onChange={(e) => {
+                            const next = [...(form.parametros_json.ui_acciones || [])];
+                            next[idx] = { ...next[idx], tipo: e.target.value };
+                            setForm((prev) => ({
+                              ...prev,
+                              parametros_json: { ...prev.parametros_json, ui_acciones: next },
+                            }));
+                          }}
+                        >
+                          <MenuItem value="goto">Ir a URL (goto)</MenuItem>
+                          <MenuItem value="fill">Completar rápido (fill)</MenuItem>
+                          <MenuItem value="type">Tipear letra a letra (type)</MenuItem>
+                          <MenuItem value="clear">Limpiar campo (clear)</MenuItem>
+                          <MenuItem value="click">Hacer clic (click)</MenuItem>
+                          <MenuItem value="press">Presionar tecla (press)</MenuItem>
+                          <MenuItem value="wait_ms">Esperar ms (wait_ms)</MenuItem>
+                          <MenuItem value="wait_selector">Esperar elemento</MenuItem>
+                          <MenuItem value="reset_network_counter">Reiniciar contador Red</MenuItem>
+                          <MenuItem value="assert_text">Validar texto en DOM</MenuItem>
+                        </TextField>
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 3.5 }}>
+                        <TextField
+                          size="small"
+                          fullWidth
+                          label="Selector CSS"
+                          placeholder="ej: input[type='search']"
+                          disabled={["goto", "wait_ms", "reset_network_counter"].includes(act.tipo)}
+                          value={act.selector || ""}
+                          onChange={(e) => {
+                            const next = [...(form.parametros_json.ui_acciones || [])];
+                            next[idx] = { ...next[idx], selector: e.target.value };
+                            setForm((prev) => ({
+                              ...prev,
+                              parametros_json: { ...prev.parametros_json, ui_acciones: next },
+                            }));
+                          }}
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 3 }}>
+                        <TextField
+                          size="small"
+                          fullWidth
+                          label={act.tipo === "wait_ms" ? "Milisegundos" : "Valor / Texto"}
+                          placeholder={act.tipo === "wait_ms" ? "1000" : "Texto o URL"}
+                          disabled={["clear", "click", "wait_selector", "reset_network_counter"].includes(act.tipo)}
+                          value={act.valor || ""}
+                          onChange={(e) => {
+                            const next = [...(form.parametros_json.ui_acciones || [])];
+                            next[idx] = { ...next[idx], valor: e.target.value };
+                            setForm((prev) => ({
+                              ...prev,
+                              parametros_json: { ...prev.parametros_json, ui_acciones: next },
+                            }));
+                          }}
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 10, sm: 1.5 }}>
+                        <TextField
+                          size="small"
+                          fullWidth
+                          type="number"
+                          label="Delay ms"
+                          disabled={act.tipo !== "type"}
+                          value={act.delay_ms ?? 0}
+                          onChange={(e) => {
+                            const next = [...(form.parametros_json.ui_acciones || [])];
+                            next[idx] = { ...next[idx], delay_ms: Number(e.target.value) || 0 };
+                            setForm((prev) => ({
+                              ...prev,
+                              parametros_json: { ...prev.parametros_json, ui_acciones: next },
+                            }));
+                          }}
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 2, sm: 1 }} textAlign="right">
+                        <IconButton
+                          size="small"
+                          color="error"
+                          onClick={() => {
+                            const next = (form.parametros_json.ui_acciones || []).filter((_, i) => i !== idx);
+                            setForm((prev) => ({
+                              ...prev,
+                              parametros_json: { ...prev.parametros_json, ui_acciones: next },
+                            }));
+                          }}
+                        >
+                          <DeleteIcon fontSize="small" />
+                        </IconButton>
+                      </Grid>
+                    </Grid>
+                  ))}
+                  {(form.parametros_json.ui_acciones || []).length === 0 && (
+                    <Typography variant="caption" color="text.secondary" sx={{ fontStyle: "italic" }}>
+                      Sin acciones todavía. Usá "+ Agregar Acción UI" o cargá una plantilla arriba.
+                    </Typography>
+                  )}
+                </Stack>
+
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<AddIcon />}
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      parametros_json: {
+                        ...prev.parametros_json,
+                        ui_acciones: [
+                          ...(prev.parametros_json.ui_acciones || []),
+                          { tipo: "type", selector: "", valor: "", delay_ms: 40 },
+                        ],
+                      },
+                    }))
+                  }
+                >
+                  Agregar Acción UI
+                </Button>
+              </Paper>
             )}
 
             {(form.tipo === "sql" || form.tipo === "script") && (
@@ -1010,6 +1426,30 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
                           fullWidth
                           value={form.parametros_json.db_password}
                           onChange={handleDbParamChange}
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 12 }}>
+                        <FormControlLabel
+                          control={
+                            <Switch
+                              color="primary"
+                              checked={Boolean(form.parametros_json.sql_explain_analyze)}
+                              onChange={(e) =>
+                                setForm((prev) => ({
+                                  ...prev,
+                                  parametros_json: {
+                                    ...prev.parametros_json,
+                                    sql_explain_analyze: e.target.checked,
+                                  },
+                                }))
+                              }
+                            />
+                          }
+                          label={
+                            <Typography variant="body2" fontWeight={600}>
+                              🔍 Activar Asistente EXPLAIN ANALYZE (PostgreSQL) — detecta automáticamente <code>Seq Scan</code>, índices usados y tiempo SQL real
+                            </Typography>
+                          }
                         />
                       </Grid>
                     </Grid>
@@ -1170,7 +1610,7 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
                       onChange={(e) => setAssertForm({ ...assertForm, tipo: e.target.value })}
                     >
                       <MenuItem value="status_code">Status Code HTTP</MenuItem>
-
+                      <MenuItem value="response_time_ms">Tiempo de Respuesta / Latencia (ms)</MenuItem>
                       <MenuItem value="jsonpath">JSONPath / Valor JSON</MenuItem>
                       <MenuItem value="header">Encabezado HTTP Header</MenuItem>
                       <MenuItem value="body_contains">Respuesta Contiene Texto</MenuItem>
@@ -1181,8 +1621,16 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
                     <TextField
                       fullWidth
                       size="small"
-                      label="Expresión / Ruta (JSONPath o Header)"
-                      placeholder="ej: $.token o Content-Type"
+                      label={
+                        assertForm.tipo === "response_time_ms"
+                          ? "Métrica (vacío = latencia, o p95 / avg / max / error_rate / sql)"
+                          : "Expresión / Ruta (JSONPath o Header)"
+                      }
+                      placeholder={
+                        assertForm.tipo === "response_time_ms"
+                          ? "Ej: vacío, p95, avg, max, error_rate o sql"
+                          : "ej: $.token o Content-Type"
+                      }
                       value={assertForm.expresion}
                       onChange={(e) => setAssertForm({ ...assertForm, expresion: e.target.value })}
                     />
@@ -1201,7 +1649,9 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
                       <MenuItem value="contains">Contiene</MenuItem>
                       <MenuItem value="not_contains">No contiene (not_contains)</MenuItem>
                       <MenuItem value="greater_than">Mayor que (&gt;)</MenuItem>
+                      <MenuItem value="gte">Mayor o igual (&gt;=)</MenuItem>
                       <MenuItem value="less_than">Menor que (&lt;)</MenuItem>
+                      <MenuItem value="lte">Menor o igual (&lt;=)</MenuItem>
                     </TextField>
                   </Grid>
                   <Grid size={{ xs: 12, sm: 4 }}>
@@ -1350,6 +1800,195 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
                   4. <strong>Pestaña "Body Raw / JSON":</strong><br/>
                   &nbsp;&nbsp;&nbsp;&nbsp;<code>{BODY_RAW_PLACEHOLDER}</code><br/>
                   5. <strong>Assert:</strong> Tipo <code>Status Code HTTP</code> | Operador <code>equals</code> | Valor Esperado <code>200</code>.
+                </Typography>
+              </Box>
+            </Paper>
+
+            <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2.5, bgcolor: isDark ? "rgba(46, 125, 50, 0.08)" : "rgba(46, 125, 50, 0.04)", borderColor: "success.main" }}>
+              <Typography variant="subtitle1" fontWeight={700} color="success.main" gutterBottom sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                2B. Ejemplo Práctico Paso a Paso: Login con Python + FastAPI + Angular (Token JWT)
+              </Typography>
+              <Typography variant="body2" paragraph sx={{ lineHeight: 1.6 }}>
+                En arquitecturas desacopladas (<strong>Python + FastAPI</strong> en backend y <strong>Angular / React</strong> en frontend), el login NO requiere CSRF previo: devuelve un <strong>Token JWT</strong> en JSON en el Paso #1 y luego se envía como <code>Bearer</code> en los pasos siguientes:
+              </Typography>
+              <Box sx={{ pl: 1 }}>
+                <Typography variant="subtitle2" fontWeight={700} color="secondary" gutterBottom>
+                  📍 PASO #1: Ejecutar Login FastAPI y Capturar el Token JWT (Petición POST)
+                </Typography>
+                <Typography variant="body2" component="div" sx={{ mb: 1.5, pl: 2 }}>
+                  1. <strong>Nombre:</strong> Login FastAPI JWT | <strong>Naturaleza:</strong> Llamada API (Automático Real) | <strong>Método:</strong> POST<br/>
+                  2. <strong>URL / Endpoint:</strong> <code>http://servidor:8000/api/v1/auth/login</code><br/>
+                  3. <strong>Pestaña "Headers HTTP":</strong><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• <strong>Header Key:</strong> <code>Content-Type</code> | <strong>Header Value:</strong> <code>application/json</code><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• <strong>Header Key:</strong> <code>Accept</code> | <strong>Header Value:</strong> <code>application/json</code><br/>
+                  4. <strong>Pestaña "Body Raw / JSON":</strong><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;<code>{`{ "email": "admin@local.com", "password": "TuPassword123!" }`}</code><br/>
+                  5. <strong>Pestaña "EXTRACCIÓN DE CONTEXTO":</strong> Clic en <em>Agregar Regla de Extracción</em>:<br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• <strong>Nombre Variable Destino:</strong> <code>token_jwt</code><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• <strong>JSONPath / Expresión:</strong> <code>$.access_token</code> <em>(o <code>$.token</code> según lo que devuelva tu API FastAPI)</em><br/>
+                  6. <strong>Asserts recomendados:</strong><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• Tipo <code>Status Code HTTP</code> | Operador <code>equals</code> | Valor Esperado <code>200</code><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• Tipo <code>JSONPath / Valor JSON</code> | Expr <code>$.access_token</code> | Operador <code>len_gt</code> | Valor <code>20</code>
+                </Typography>
+
+                <Typography variant="subtitle2" fontWeight={700} color="secondary" gutterBottom>
+                  📍 PASO #2: Consumir Endpoint Protegido con Bearer Token (Petición GET)
+                </Typography>
+                <Typography variant="body2" component="div" sx={{ pl: 2 }}>
+                  1. <strong>Nombre:</strong> Consultar Perfil Autenticado (/me) | <strong>Naturaleza:</strong> Llamada API (Automático Real) | <strong>Método:</strong> GET<br/>
+                  2. <strong>URL / Endpoint:</strong> <code>http://servidor:8000/api/v1/auth/me</code> <em>(o cualquier endpoint privado consumido por Angular)</em><br/>
+                  3. <strong>Pestaña "Headers HTTP":</strong> Inyectar el JWT capturado en el Paso #1:<br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• <strong>Header Key:</strong> <code>Authorization</code> | <strong>Header Value:</strong> <code>{"Bearer {{token_jwt}}"}</code><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• <strong>Header Key:</strong> <code>Accept</code> | <strong>Header Value:</strong> <code>application/json</code><br/>
+                  4. <strong>Asserts recomendados:</strong><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• Tipo <code>Status Code HTTP</code> | Operador <code>equals</code> | Valor Esperado <code>200</code><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• Tipo <code>JSONPath / Valor JSON</code> | Expr <code>$.email</code> | Operador <code>equals</code> | Valor <code>admin@local.com</code>
+                </Typography>
+              </Box>
+            </Paper>
+
+            <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2.5, bgcolor: isDark ? "rgba(237, 108, 2, 0.08)" : "rgba(237, 108, 2, 0.04)", borderColor: "warning.main" }}>
+              <Typography variant="subtitle1" fontWeight={700} color="warning.main" gutterBottom sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                2C. Ejemplo Práctico Paso a Paso: Login con Laravel + Filament / Livewire 3
+              </Typography>
+              <Typography variant="body2" paragraph sx={{ lineHeight: 1.6 }}>
+                En sistemas hechos con <strong>Filament PHP / Livewire 3</strong> (ej. paneles <code>/admin/login</code>), la ruta de login solo acepta <code>GET</code>. El inicio de sesión real ocurre vía <strong>POST</strong> al endpoint interno de Livewire (<code>/livewire-.../update</code>) enviando el <code>wire:snapshot</code> y el header obligatorio <code>X-Livewire: 1</code>:
+              </Typography>
+              <Box sx={{ pl: 1 }}>
+                <Typography variant="subtitle2" fontWeight={700} color="secondary" gutterBottom>
+                  📍 PASO #1: Obtener CSRF, Cookie y Snapshot de Livewire (Petición GET)
+                </Typography>
+                <Typography variant="body2" component="div" sx={{ mb: 1.5, pl: 2 }}>
+                  1. <strong>API / Endpoint:</strong> <code>GET https://sistema.gob.ar/admin/login</code><br/>
+                  2. <strong>Pestaña "EXTRACCIÓN DE CONTEXTO"</strong> (3 reglas):<br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• <code>csrf_token</code> ← <code>csrf-token</code><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• <code>session_cookie</code> ← <code>set-cookie</code><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• <code>livewire_snapshot</code> ← <code>wire:snapshot</code> <em>(el motor lo escapa automáticamente en JSON)</em><br/>
+                  3. <strong>Assert:</strong> <code>Status Code HTTP</code> | <code>equals</code> | <code>200</code>.
+                </Typography>
+
+                <Typography variant="subtitle2" fontWeight={700} color="secondary" gutterBottom>
+                  📍 PASO #2: Autenticar vía Livewire Update (Petición POST)
+                </Typography>
+                <Typography variant="body2" component="div" sx={{ pl: 2 }}>
+                  1. <strong>API / Endpoint:</strong> <code>POST https://sistema.gob.ar/livewire-XXXXXXXX/update</code> <em>(ver valor de <code>data-update-uri</code> en el HTML del Paso #1)</em><br/>
+                  2. <strong>Pestaña "Headers HTTP"</strong> (5 headers):<br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• <code>X-Livewire</code> : <code>1</code> <em>(obligatorio; sin esto Livewire devuelve 404)</em><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• <code>X-CSRF-TOKEN</code> : <code>{"{{csrf_token}}"}</code><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• <code>Cookie</code> : <code>{"{{session_cookie}}"}</code><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• <code>Content-Type</code> : <code>application/json</code> | <code>Accept</code> : <code>application/json</code><br/>
+                  3. <strong>Pestaña "Body Raw / JSON"</strong> <em>(sin comillas alrededor de <code>{"{{livewire_snapshot}}"}</code>)</em>:<br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;<code>{`{ "_token": "{{csrf_token}}", "components": [{ "snapshot": {{livewire_snapshot}}, "updates": { "data.email": "usuario@gob.ar", "data.password": "Clave123!" }, "calls": [{ "path": "", "method": "authenticate", "params": [] }] }] }`}</code><br/>
+                  4. <strong>Asserts recomendados:</strong><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• <code>Status Code HTTP</code> | <code>equals</code> | <code>200</code><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;• <code>Respuesta Contiene Texto</code> | <code>contains</code> | <code>redirect</code> <em>(confirma que autenticó y redirigió al panel)</em>
+                </Typography>
+              </Box>
+            </Paper>
+
+            <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2.5, bgcolor: isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)" }}>
+              <Typography variant="subtitle1" fontWeight={700} color="primary" gutterBottom>
+                2D. Checklist: ¿Qué preguntar al Desarrollador (o revisar en F12 → Red) para sistemas complejos?
+              </Typography>
+              <Typography variant="body2" color="text.secondary" component="div" sx={{ lineHeight: 1.7 }}>
+                • <strong>1. Tecnología / Framework:</strong> ¿Es API REST pura (JWT), Laravel Blade/Fortify, Filament/Livewire, Inertia o SSO? (define si necesita 1 paso o 2 pasos con CSRF/Cookie/Snapshot).<br/>
+                • <strong>2. Endpoint y Método reales:</strong> En <strong>F12 → pestaña Red (Network)</strong> al hacer clic en el botón real, confirmar a qué URL exacta pega el <code>POST</code> (ej. en Filament no es <code>/admin/login</code> sino <code>/livewire-.../update</code>).<br/>
+                • <strong>3. Headers obligatorios del framework:</strong> Revisar en F12 si exige headers propios como <code>X-Livewire: 1</code>, <code>X-CSRF-TOKEN</code>, <code>Cookie</code>, <code>X-Inertia: true</code> o <code>Authorization: Bearer</code>.<br/>
+                • <strong>4. Formato exacto del Body:</strong> Verificar si los campos van planos (<code>email</code>, <code>password</code>) o anidados (<code>data.email</code> dentro de <code>components[0].updates</code>) y si usa JSON o Form-Data.<br/>
+                • <strong>5. Qué indica éxito real vs error:</strong> Preguntar si un éxito devuelve <code>200</code> con <code>access_token</code>, <code>200</code> con <code>redirect</code> en JSON, o <code>302</code> con header <code>Location</code> (para saber qué Assert cargar).<br/>
+                • <strong>6. Protecciones activas:</strong> Consultar si hay Rate Limit (límite de intentos por minuto), CAPTCHA o 2FA en el entorno de pruebas.
+              </Typography>
+            </Paper>
+
+            <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2.5, bgcolor: isDark ? "rgba(156, 39, 176, 0.08)" : "rgba(156, 39, 176, 0.04)", borderColor: "secondary.main" }}>
+              <Typography variant="subtitle1" fontWeight={700} color="secondary" gutterBottom>
+                2E. Pruebas de Rendimiento HTTP (SLA / Benchmark) y SQL (EXPLAIN ANALYZE)
+              </Typography>
+              <Typography variant="body2" paragraph sx={{ lineHeight: 1.6 }}>
+                Podés validar rendimiento sin escribir scripts externos usando el Assert <code>response_time_ms</code>, el <strong>Modo Benchmark HTTP</strong> y el <strong>Asistente EXPLAIN ANALYZE</strong> en PostgreSQL:
+              </Typography>
+              <Box sx={{ pl: 1 }}>
+                <Typography variant="subtitle2" fontWeight={700} color="primary" gutterBottom>
+                  ⚡ Ejemplo A — Validar SLA en una llamada API simple (sin carga)
+                </Typography>
+                <Typography variant="body2" component="div" sx={{ mb: 1.5, pl: 2 }}>
+                  • Dejá <strong>Iteraciones = 1</strong>.<br/>
+                  • Agregá Assert: Tipo <code>Tiempo de Respuesta / Latencia (ms)</code> | Métrica: <em>(vacío)</em> | Operador: <code>Menor que (&lt;)</code> | Valor: <code>500</code>.
+                </Typography>
+
+                <Typography variant="subtitle2" fontWeight={700} color="primary" gutterBottom>
+                  📊 Ejemplo B — Benchmark de Carga en Búsqueda Incremental (REST o Filament/Livewire)
+                </Typography>
+                <Typography variant="body2" component="div" sx={{ mb: 1.5, pl: 2 }}>
+                  • En <strong>Modo Benchmark HTTP</strong>: <strong>Iteraciones = 30</strong> | <strong>Concurrencia = 5</strong>.<br/>
+                  • Asserts recomendados:<br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;1) <code>response_time_ms</code> | Métrica: <code>p95</code> | <code>less_than</code> | <code>800</code> <em>(Percentil 95 menor a 800 ms)</em><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;2) <code>response_time_ms</code> | Métrica: <code>max</code> | <code>less_than</code> | <code>1500</code> <em>(Pico máximo menor a 1.5 s)</em><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;3) <code>response_time_ms</code> | Métrica: <code>error_rate</code> | <code>equals</code> | <code>0</code> <em>(0% de errores HTTP)</em><br/>
+                  • El motor imprime automáticamente la tabla completa (<code>Min, Promedio, P50, P95, Máx, RPS, % Error</code>) en el detalle y en el <strong>Reporte PDF</strong>.
+                </Typography>
+
+                <Typography variant="subtitle2" fontWeight={700} color="primary" gutterBottom>
+                  🔍 Ejemplo C — Auditar Consulta SQL de Búsqueda con EXPLAIN ANALYZE (PostgreSQL)
+                </Typography>
+                <Typography variant="body2" component="div" sx={{ mb: 1.5, pl: 2 }}>
+                  • Naturaleza: <strong>Consulta / Comando SQL BD</strong> + activar switch <strong>EXPLAIN ANALYZE</strong>.<br/>
+                  • Consulta SQL: <code>SELECT id, apellido_nombre FROM agente WHERE apellido_nombre ILIKE '%gomez%' LIMIT 25</code><br/>
+                  • Asserts recomendados:<br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;1) <code>JSONPath</code> | Expr: <code>$.explain_analyze.has_seq_scan</code> | <code>equals</code> | <code>false</code> <em>(falla si PostgreSQL hace Sequential Scan)</em><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;2) <code>response_time_ms</code> | Métrica: <code>sql</code> | <code>less_than</code> | <code>200</code> <em>(tiempo real de ejecución SQL &lt; 200 ms)</em>
+                </Typography>
+
+                <Typography variant="subtitle2" fontWeight={700} color="primary" gutterBottom>
+                  🛢️ Ejemplo D — Monitorear Conexiones Activas o Volumen de Registros en PostgreSQL
+                </Typography>
+                <Typography variant="body2" component="div" sx={{ pl: 2 }}>
+                  • Consulta SQL (sin EXPLAIN): <code>SELECT count(*) AS conexiones_activas FROM pg_stat_activity WHERE state = 'active'</code><br/>
+                  • Assert: <code>Resultado Consulta SQL</code> | Expr: <code>conexiones_activas</code> | <code>less_than</code> | <code>50</code>.
+                </Typography>
+              </Box>
+            </Paper>
+
+            <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2.5, bgcolor: isDark ? "rgba(2, 136, 209, 0.08)" : "rgba(2, 136, 209, 0.04)", borderColor: "info.main" }}>
+              <Typography variant="subtitle1" fontWeight={700} color="info.main" gutterBottom>
+                2F. Automatización de UI Real con Playwright (Debounce, Race Conditions y Login Web)
+              </Typography>
+              <Typography variant="body2" paragraph sx={{ lineHeight: 1.6 }}>
+                Elegí la naturaleza <strong>🌐 Navegador / UI Real (Playwright)</strong> para abrir Chromium real en segundo plano, interactuar con la pantalla como un usuario, contar cuántas peticiones XHR/Fetch disparó el frontend y adjuntar la captura automática al PDF:
+              </Typography>
+              <Box sx={{ pl: 1 }}>
+                <Typography variant="subtitle2" fontWeight={700} color="primary" gutterBottom>
+                  🔎 Ejemplo A — Validación B (Medir Debounce en Búsqueda Incremental Filament/Livewire)
+                </Typography>
+                <Typography variant="body2" component="div" sx={{ mb: 1.5, pl: 2 }}>
+                  • <strong>URL Inicial:</strong> <code>https://sag.mecontuc.gob.ar/admin/agentes</code> | <strong>Filtro Red:</strong> <code>/livewire</code><br/>
+                  • <strong>Acciones UI:</strong><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;1) <code>wait_selector</code> → <code>input[type='search']</code><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;2) <code>reset_network_counter</code> <em>(pone el contador en 0 justo antes de escribir)</em><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;3) <code>type</code> → Selector: <code>input[type='search']</code> | Valor: <code>administrac</code> | Delay: <code>40</code> ms <em>(escritura rápida de 10+ letras)</em><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;4) <code>wait_ms</code> → <code>1000</code><br/>
+                  • <strong>Asserts:</strong> <code>JSONPath</code> <code>$.ui_metrics.network_requests_count</code> <code>lte</code> <code>3</code> (confirma debounce) + <code>response_time_ms</code> (<code>p95</code>) <code>less_than</code> <code>800</code>.
+                </Typography>
+
+                <Typography variant="subtitle2" fontWeight={700} color="primary" gutterBottom>
+                  🏁 Ejemplo B — Validación D (Consistencia / Race Conditions en Tabla)
+                </Typography>
+                <Typography variant="body2" component="div" sx={{ mb: 1.5, pl: 2 }}>
+                  • <strong>Acciones UI:</strong><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;1) <code>type</code> → <code>input[type='search']</code> | Valor: <code>perez</code> | Delay: <code>30</code><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;2) <code>clear</code> → <code>input[type='search']</code> <em>(sin esperar a que termine la búsqueda anterior)</em><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;3) <code>type</code> → <code>input[type='search']</code> | Valor: <code>gomez</code> | Delay: <code>30</code><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;4) <code>wait_ms</code> → <code>1200</code><br/>
+                  &nbsp;&nbsp;&nbsp;&nbsp;5) <code>assert_text</code> → Selector: <code>table tbody</code> | Valor: <code>gomez</code> <em>(falla si la respuesta vieja de 'perez' pisó la tabla)</em>.
+                </Typography>
+
+                <Typography variant="subtitle2" fontWeight={700} color="primary" gutterBottom>
+                  🔐 Ejemplo C — Login Visual Completo en cualquier Web (Laravel, React o Angular)
+                </Typography>
+                <Typography variant="body2" component="div" sx={{ pl: 2 }}>
+                  • <strong>URL Inicial:</strong> <code>https://sistema.gob.ar/login</code><br/>
+                  • <strong>Acciones UI:</strong> <code>fill</code> (<code>input[type='email']</code>) → <code>fill</code> (<code>input[type='password']</code>) → <code>click</code> (<code>button[type='submit']</code>) → <code>wait_ms</code> (<code>1500</code>) → <code>assert_text</code> (<code>body</code> contiene <code>Panel</code>).<br/>
+                  • Con <strong>Capturar pantalla automáticamente</strong> activo, la evidencia visual queda embebida sola en el Reporte PDF.
                 </Typography>
               </Box>
             </Paper>

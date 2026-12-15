@@ -69,6 +69,20 @@ function AppThemeProvider({ children }) {
     localStorage.setItem("themeMode", mode);
   }, [mode]);
 
+  // Cargar dinámicamente fuente de Google Fonts si el usuario eligió una tipografía personalizada
+  useEffect(() => {
+    const fontName = visualConfig?.customGoogleFont;
+    if (!fontName) return;
+    const id = `qa-gfont-${fontName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+    if (!document.getElementById(id)) {
+      const link = document.createElement("link");
+      link.id = id;
+      link.rel = "stylesheet";
+      link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(fontName).replace(/%20/g, "+")}:wght@400;500;600;700;800&display=swap`;
+      document.head.appendChild(link);
+    }
+  }, [visualConfig?.customGoogleFont]);
+
   const toggleMode = () => {
     setMode((prev) => (prev === "light" ? "dark" : "light"));
   };

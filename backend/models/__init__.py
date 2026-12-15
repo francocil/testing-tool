@@ -28,6 +28,8 @@ from .auditoria import Auditoria
 from .password_reset import PasswordResetToken
 from .usuario_modulo import UsuarioModulo
 from .usuario_caso import UsuarioCaso
+from .snippet import Snippet
+from .snippet_categoria import SnippetCategoria
 
 
 __all__ = [
@@ -61,4 +63,6 @@ __all__ = [
     "PasswordResetToken",
     "UsuarioModulo",
     "UsuarioCaso",
+    "Snippet",
+    "SnippetCategoria",
 ]

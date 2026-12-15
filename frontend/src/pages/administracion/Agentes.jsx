@@ -152,22 +152,33 @@ const Agentes = () => {
     load();
   }, []);
 
+  const [ordenNombre, setOrdenNombre] = useState("asc");
+
   const agentesFiltrados = useMemo(() => {
-    return agentes.filter((a) => {
-      const t = filtros.texto.toLowerCase();
-      return (
-        (!t ||
-          a.dni.toString().includes(t) ||
-          a.apellido_nombre.toLowerCase().includes(t) ||
-          a.email.toLowerCase().includes(t)) &&
-        (!filtros.reparticion_id ||
-          a.reparticion_id === Number(filtros.reparticion_id)) &&
-        (!filtros.direccion_id ||
-          a.direccion_id === Number(filtros.direccion_id)) &&
-        (!filtros.area_id || a.area_id === Number(filtros.area_id))
-      );
-    });
-  }, [agentes, filtros]);
+    return agentes
+      .filter((a) => {
+        const t = filtros.texto.toLowerCase();
+        return (
+          (!t ||
+            (a.dni || "").toString().includes(t) ||
+            (a.apellido_nombre || "").toLowerCase().includes(t) ||
+            (a.email || "").toLowerCase().includes(t)) &&
+          (!filtros.reparticion_id ||
+            a.reparticion_id === Number(filtros.reparticion_id)) &&
+          (!filtros.direccion_id ||
+            a.direccion_id === Number(filtros.direccion_id)) &&
+          (!filtros.area_id || a.area_id === Number(filtros.area_id))
+        );
+      })
+      .sort((a, b) => {
+        const cmp = (a.apellido_nombre || "").localeCompare(
+          b.apellido_nombre || "",
+          "es",
+          { sensitivity: "base" }
+        );
+        return ordenNombre === "desc" ? -cmp : cmp;
+      });
+  }, [agentes, filtros, ordenNombre]);
 
   const paginatedAgentes = useMemo(() => {
     const start = page * rowsPerPage;
@@ -436,18 +447,19 @@ const Agentes = () => {
           borderRadius: 3
         }}
       >
-        <Stack direction="row" spacing={2}>
+        <Stack direction={{ xs: "column", md: "row" }} spacing={1.5} alignItems="center">
           <TextField
             variant="outlined"
             size="small"
-            fullWidth
             label="Buscar (DNI, Nombre, Email)"
             value={filtros.texto}
-            onChange={(e) =>
-              setFiltros({ ...filtros, texto: e.target.value })
-            }
+            onChange={(e) => {
+              setFiltros({ ...filtros, texto: e.target.value });
+              setPage(0);
+            }}
             autoComplete="off"
             disabled={open}
+            sx={{ flex: 1, minWidth: { xs: "100%", md: 200 } }}
           />
 
           <TextField
@@ -456,10 +468,11 @@ const Agentes = () => {
             size="small"
             label="Repartición"
             value={filtros.reparticion_id}
-            onChange={(e) =>
-              setFiltros({ ...filtros, reparticion_id: e.target.value })
-            }
-            sx={{ minWidth: 200 }}
+            onChange={(e) => {
+              setFiltros({ ...filtros, reparticion_id: e.target.value });
+              setPage(0);
+            }}
+            sx={{ width: { xs: "100%", md: 165 } }}
           >
             <MenuItem value="">Todas</MenuItem>
             {reparticiones.map((r) => (
@@ -475,10 +488,11 @@ const Agentes = () => {
             size="small"
             label="Dirección"
             value={filtros.direccion_id}
-            onChange={(e) =>
-              setFiltros({ ...filtros, direccion_id: e.target.value })
-            }
-            sx={{ minWidth: 200 }}
+            onChange={(e) => {
+              setFiltros({ ...filtros, direccion_id: e.target.value });
+              setPage(0);
+            }}
+            sx={{ width: { xs: "100%", md: 165 } }}
             disabled={!filtros.reparticion_id}
           >
             <MenuItem value="">Todas</MenuItem>
@@ -495,10 +509,11 @@ const Agentes = () => {
             size="small"
             label="Área"
             value={filtros.area_id}
-            onChange={(e) =>
-              setFiltros({ ...filtros, area_id: e.target.value })
-            }
-            sx={{ minWidth: 200 }}
+            onChange={(e) => {
+              setFiltros({ ...filtros, area_id: e.target.value });
+              setPage(0);
+            }}
+            sx={{ width: { xs: "100%", md: 165 } }}
             disabled={!filtros.direccion_id}
           >
             <MenuItem value="">Todas</MenuItem>
@@ -507,6 +522,22 @@ const Agentes = () => {
                 {a.nombre}
               </MenuItem>
             ))}
+          </TextField>
+
+          <TextField
+            select
+            variant="outlined"
+            size="small"
+            label="Ordenar por nombre"
+            value={ordenNombre}
+            onChange={(e) => {
+              setOrdenNombre(e.target.value);
+              setPage(0);
+            }}
+            sx={{ width: { xs: "100%", md: 175 } }}
+          >
+            <MenuItem value="asc">Nombre (A - Z)</MenuItem>
+            <MenuItem value="desc">Nombre (Z - A)</MenuItem>
           </TextField>
         </Stack>
       </Paper>
@@ -954,7 +985,7 @@ const Agentes = () => {
           onClose={() => setShowUserForm(false)}
           onSaved={() => {
             setShowUserForm(false);
-            alert("Usuario creado y vinculado exitosamente.");
+            alert("Usuario creado y vinculado exitosamente. Se envió un correo con el enlace para cambiar la contraseña.");
           }}
         />
       )}

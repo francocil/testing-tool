@@ -104,3 +104,10 @@ export const triggerWebhookModulo = async (moduloId, payload = {}, apiKey = null
   const { data } = await api.post(`/ejecuciones/trigger/modulo/${moduloId}`, payload, { headers });
   return data;
 };
+
+export const getComparadorRendimientoCaso = async (casoId, limit = 20) => {
+  const { data } = await api.get(`/ejecuciones/caso/${casoId}/comparador-rendimiento`, {
+    params: { limit },
+  });
+  return data;
+};

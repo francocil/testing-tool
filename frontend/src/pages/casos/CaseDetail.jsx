@@ -87,6 +87,8 @@ import StepForm from "../../components/steps/StepForm";
 import CommentSection from "../../components/comments/CommentSection";
 import CaseVersionDiff from "./components/CaseVersionDiff";
 import HelpGuideModal from "../../components/HelpGuideModal";
+import PerformanceComparatorModal from "../../components/casos/PerformanceComparatorModal";
+import SpeedIcon from "@mui/icons-material/Speed";
 import RequestConsoleModal from "../../components/common/RequestConsoleModal";
 import ImageAnnotatorModal from "../../components/common/ImageAnnotatorModal";
 import usePermission from "/src/hooks/usePermission";
@@ -98,38 +100,258 @@ import {
 
 const AYUDA_CASO_DETALLE = {
   title: "Centro de Diseño y Ejecución del Caso de Prueba",
-  subtitle: "Guía completa de llenado de pasos, ejecución automática, resolución manual y programación recurrente",
+  subtitle: "Guía paso a paso para armar pruebas (Laravel, FastAPI/React/Angular, captura de variables), asserts y ejecuciones",
   icon: <FactCheckIcon color="primary" fontSize="large" />,
   data: {
     significado:
-      "Esta pantalla centraliza el ciclo de vida técnico de un Caso de Prueba: permite diseñar la secuencia de pasos (API, SQL, Script Python, Simulado o Manual), inyectar variables dinámicas según el Perfil de Entorno, lanzar ejecuciones bajo demanda o programadas (Scheduler), registrar evidencias visuales y exportar el Reporte Técnico PDF para el Desarrollador.",
+      "Esta pantalla centraliza todo el ciclo de vida de un Caso de Prueba. Un caso se compone de uno o varios PASOS ordenados (1, 2, 3...) que se ejecutan en secuencia. Cada paso puede hacer una llamada HTTP/API, una consulta SQL, un script Python o una verificación Manual. Además, un paso puede CAPTURAR datos de la respuesta del servidor (como un token CSRF, una cookie, un JWT o un ID creado) y guardarlos en variables {{nombre}} para que los pasos siguientes los reutilicen automáticamente, validando el resultado final con ASSERTS (reglas automáticas de éxito o error).",
     uso: [
-      "1. DISEÑAR UN PASO ('+ Nuevo Paso'): Selecciona la 'Naturaleza del Paso' (Llamada API, Simulado, Consulta SQL, Script Python o Manual), completa 'Nombre del Paso', 'Orden de Ejecución', 'Descripción u Objetivo QA' y opcionalmente 'Detalle Adicional' (notas técnicas, credenciales o precondiciones que aparecerán en el PDF para el desarrollador).",
-      "2. CONFIGURAR PARÁMETROS Y ASSERTS DEL PASO: Según la naturaleza elegida, llena los Headers/Query/Body JSON (en API), los datos de conexión y sentencia SQL (en SQL) o el código Python (en Script). Usa la sintaxis {{nombre_variable}} para inyectar variables y agrega reglas en 'Validaciones Automáticas (Asserts)' haciendo clic en '+ Nuevo Assert'.",
-      "3. SELECCIONAR PERFIL DE ENTORNO: En la barra superior, elige el entorno objetivo (ej. Desarrollo, Homologación, Producción). El motor inyectará automáticamente su Base URL ({{base_url}}) y todas sus variables globales.",
-      "4. EJECUTAR AHORA vs MODO PASO A PASO: Presiona '▶️ Ejecutar Ahora' para correr automáticamente todos los pasos secuenciales. Si el caso incluye un paso 'Manual', la corrida quedará en pausa ('PENDIENTE') y mostrará un aviso directo para resolverlo.",
-      "5. RESOLVER PASO MANUAL, ANOTAR CAPTURA Y SUBIR EVIDENCIA: Haz clic en 'Resolver Manual', escribe la observación, pega tu captura con Ctrl+V (o arrastrándola), usá '✏️ Anotar Imagen' para marcar recuadros o flechas rojas sobre el error y presiona 'EXITOSO' o 'FALLIDO'.",
-      "6. COPIAR cURL Y CONSOLA DE REPRODUCCIÓN API: En la inspección de cualquier paso API, junto a 'REQUEST ENVIADO' podés usar 'Copiar cURL' (listo para Postman/Terminal) o 'Abrir Consola' para editar y re-ejecutar el request en vivo (requiere 'api_probar').",
-      "7. PROGRAMAR EJECUCIÓN AUTOMÁTICA ('⏰ Programar Ejecución'): Ingresa cada cuánto tiempo debe repetirse la prueba (Valor del intervalo + Unidad: Minutos, Horas, Días o Meses), selecciona el Estado ('Activo' o 'Inactivo') y el Perfil de Entorno, y presiona 'Guardar Programación'."
+      "1. CREAR CADA PASO ('+ Nuevo Paso'): Elegí la 'Naturaleza del Paso' (por ejemplo, 'Llamada API' para pruebas automáticas o 'Verificación Manual' para pruebas visuales). Completá 'Nombre del Paso', 'Orden de Ejecución' (1, 2, 3...) y 'Descripción u Objetivo QA'.",
+      "2. COMPLETAR REQUEST (Headers y Body): En un paso API, seleccioná la API configurada y usá las pestañas internas: 'HEADERS HTTP' (cabeceras como Content-Type, Accept, Authorization, Cookie, X-CSRF-TOKEN), 'QUERY PARAMS' (parámetros de URL) y 'BODY RAW / JSON' (los datos que enviás, ej: email y password).",
+      "3. CAPTURAR VARIABLES ('EXTRACCIÓN DE CONTEXTO'): Si un paso devuelve un dato que vas a necesitar en el paso siguiente (ej: token JWT, token CSRF, Cookie o ID), abrí la pestaña amarilla 'EXTRACCIÓN DE CONTEXTO', poné un nombre a la variable (ej: token_jwt) y la expresión para extraerlo (JSONPath como $.access_token, Header como set-cookie o RegEx sobre HTML). Luego en pasos posteriores solo escribís {{token_jwt}}.",
+      "4. AGREGAR VALIDACIONES ('Validaciones Automáticas (Asserts)'): Al final del formulario del paso, hacé clic en '+ Nuevo Assert' o en el botón 'QA Snippets' para cargar plantillas listas (ej: Status Code 200, Laravel sin error 419, validar JSONPath, etc.). Si un assert no se cumple, el paso se marca como FALLIDO.",
+      "5. SELECCIONAR PERFIL DE ENTORNO Y EJECUTAR: En la barra superior elegí el entorno (Desarrollo, Homologación, Producción) para inyectar {{base_url}} y variables globales, y presioná '▶️ Ejecutar Ahora'. Si hay pasos Manuales, el sistema pausa en 'PENDIENTE' para que cargues observación y captura (Ctrl+V o arrastrar).",
+      "6. INSPECCIONAR, COPIAR cURL Y CONSOLA EN VIVO: Al desplegar un paso ejecutado podés ver el REQUEST ENVIADO, el RESPONSE RECIBIDO, usar 'Copiar cURL' o 'Abrir Consola' para probar ajustes en vivo, y generar el Reporte PDF forense para el desarrollador.",
+      "7. PROGRAMAR EJECUCIÓN AUTOMÁTICA ('⏰ Programar Ejecución'): Configurá cada cuánto repetir el caso (Minutos, Horas, Días o Meses) y el Perfil de Entorno para que corra de forma desatendida."
     ],
     donde: [
-      "Diseño de Pasos: Construye flujos mixtos encadenando tokens CSRF/JWT entre pasos mediante 'Extracción de Contexto'.",
-      "Consola de Inspección Técnica: Revisa el Request/Response JSON, sentencias SQL, salida de scripts, tiempos de respuesta y capturas de pantalla.",
-      "Reporte PDF para Desarrolladores: El botón rojo de PDF en cada ejecución genera un informe forense completo con toda la evidencia técnica según la naturaleza de cada paso.",
-      "Comparador Forense y Comentarios: Audita diferencias entre versiones del caso y registra observaciones del equipo."
+      "Sistemas Web Laravel / PHP (Blade, Livewire, Fortify): Requieren 2 pasos para login porque primero hay que pedir la página GET /login para obtener el token CSRF y la cookie de sesión, y recién en el Paso 2 hacer POST /login.",
+      "Sistemas API REST (FastAPI, Node, .NET + Frontend React / Angular): El login se resuelve en 1 paso POST que devuelve un token JWT en JSON, y los pasos siguientes lo envían en el header Authorization: Bearer {{token_jwt}}.",
+      "Flujos Encadenados de Negocio: Podés encadenar N pasos (Login -> Crear registro -> Consultar por ID -> Editar -> Eliminar) pasando variables {{...}} de un paso al siguiente sin tocar nada a mano.",
+      "Auditoría y Reporte PDF: Cada paso ejecutado guarda request, response, asserts evaluados y capturas anotadas para compartir directamente con Desarrollo."
     ],
     ejemplos: [
       {
-        titulo: "Cómo llenar un Paso API con Extracción de Variable",
-        categoria: "Paso API",
-        valor: "Naturaleza: Llamada API | Nombre: Login JWT | Detalle Adicional: Requiere usuario activo en padrón\nBody Raw: { 'username': '{{user_qa}}', 'password': '{{pass_qa}}' }\nExtracción de Contexto: Variable 'token_jwt' <- Expresión '$.access_token'\nAssert: Status Code HTTP equals 200",
-        desc: "Ejecuta el POST, valida HTTP 200 y guarda $.access_token en {{token_jwt}} para los pasos siguientes."
+        titulo: "EJEMPLO 1: Login en Sistema Web LARAVEL / PHP (Fortify / Blade)",
+        categoria: "Laravel / PHP (2 Pasos)",
+        desc: "En Laravel NO alcanza con un solo POST porque protege los formularios con CSRF y Cookie de sesión. Por eso se arma en 2 pasos (más un Paso 3 opcional para probar una pantalla interna).",
+        valor:
+`── PASO 1 (Orden 1): "Obtener CSRF y Cookie de Login" ──
+• Naturaleza: Llamada API -> API: GET /login
+• Headers / Body: Vacíos (solo pedimos la pantalla HTML de login).
+• Pestaña [EXTRACCIÓN DE CONTEXTO] (acá capturamos los 2 datos clave):
+    1) Variable: csrf_token
+       Origen/Expresión: regex -> name="csrf-token" content="([^"]+)"
+    2) Variable: session_cookie
+       Origen/Expresión: header -> set-cookie
+• Sección [Validaciones Automáticas (Asserts)] (podés usar botón "QA Snippets"):
+    1) Tipo: status_code  | Operador: equals   | Valor: 200
+    2) Tipo: body_contains| Operador: contains | Valor: name="csrf-token"   (Snippet: laravel_csrf_en_html)
+    3) Tipo: header       | Expr: set-cookie   | Op: contains | Valor: XSRF-TOKEN= (Snippet: laravel_cookie_sesion)
+
+── PASO 2 (Orden 2): "Enviar Credenciales POST /login" ──
+• Naturaleza: Llamada API -> API: POST /login
+• Pestaña [HEADERS HTTP] (usamos las variables capturadas en el Paso 1):
+    - X-CSRF-TOKEN : {{csrf_token}}
+    - Cookie       : {{session_cookie}}
+    - Content-Type : application/json
+    - Accept       : application/json
+• Pestaña [BODY RAW / JSON]:
+    {
+      "email": "admin@sistema.gob.ar",
+      "password": "TuPassword123!"
+    }
+• Pestaña [EXTRACCIÓN DE CONTEXTO] (opcional, si seguís navegando en Paso 3):
+    - Variable: auth_cookie | Origen: header -> set-cookie
+• Sección [Validaciones Automáticas (Asserts)]:
+    1) Tipo: status_code  | Operador: equals       | Valor: 200
+    2) Tipo: status_code  | Operador: not_equals   | Valor: 419            (Snippet: laravel_sin_error_csrf_419)
+    3) Tipo: jsonpath     | Expr: $.two_factor     | Op: equals | Valor: false (Snippet: laravel_login_fortify_ok)
+    4) Tipo: body_contains| Op: not_contains       | Valor: Illuminate\\   (Snippet: laravel_sin_excepcion_php)`
       },
       {
-        titulo: "Cómo llenar un Paso Manual con Evidencia",
+        titulo: "EJEMPLO 1B: Login en LARAVEL + FILAMENT / LIVEWIRE 3 (ej. SAG)",
+        categoria: "Filament / Livewire 3",
+        desc: "En Filament (/admin/login solo acepta GET), el login real se envía por POST a /livewire-XXXXXXXX/update con el header obligatorio X-Livewire: 1 y el wire:snapshot.",
+        valor:
+`── PASO 1 (Orden 1): "Obtener CSRF, Cookie y Snapshot" ──
+• API: GET https://sistema.gob.ar/admin/login
+• Pestaña [EXTRACCIÓN DE CONTEXTO] (3 reglas):
+    1) csrf_token        <-  csrf-token
+    2) session_cookie    <-  set-cookie
+    3) livewire_snapshot <-  wire:snapshot  (el motor lo escapa automáticamente en JSON)
+• Assert: status_code equals 200
+
+── PASO 2 (Orden 2): "Autenticar vía Livewire Update" ──
+• API: POST https://sistema.gob.ar/livewire-XXXXXXXX/update  (ver data-update-uri en HTML del Paso 1)
+• Pestaña [HEADERS HTTP] (5 headers):
+    - X-Livewire   : 1   (OBLIGATORIO, sin esto Livewire devuelve 404)
+    - X-CSRF-TOKEN : {{csrf_token}}
+    - Cookie       : {{session_cookie}}
+    - Content-Type : application/json
+    - Accept       : application/json
+• Pestaña [BODY RAW / JSON] (sin comillas alrededor de {{livewire_snapshot}}):
+    {
+      "_token": "{{csrf_token}}",
+      "components": [{
+        "snapshot": {{livewire_snapshot}},
+        "updates": { "data.email": "usuario@gob.ar", "data.password": "Clave123!" },
+        "calls": [{ "path": "", "method": "authenticate", "params": [] }]
+      }]
+    }
+• Asserts:
+    1) status_code equals 200
+    2) body_contains contains redirect
+
+💡 CHECKLIST PARA CONSULTAR AL DESARROLLADOR (o ver en F12 → Red):
+  1. ¿Framework? (REST JWT, Laravel Blade/Fortify, Filament/Livewire, Inertia, SSO)
+  2. ¿URL y método exactos del POST en F12 → Network?
+  3. ¿Headers obligatorios? (X-Livewire: 1, X-CSRF-TOKEN, Cookie, Authorization)
+  4. ¿Formato del Body? (plano vs anidado, JSON vs Form-Data)
+  5. ¿Qué indica éxito real? (200 + access_token, 200 + redirect, 302 + Location)
+  6. ¿Hay Rate Limit, CAPTCHA o 2FA activo en el entorno de pruebas?`
+      },
+      {
+        titulo: "EJEMPLO 2: Login en API REST (FastAPI + React / Angular con JWT)",
+        categoria: "FastAPI + React/Angular",
+        desc: "En aplicaciones modernas desacopladas (React/Angular consumiendo FastAPI), el backend no usa CSRF ni cookies HTML: se autentica en 1 paso POST y devuelve un token JWT.",
+        valor:
+`── PASO 1 (Orden 1): "Login API FastAPI y Captura de JWT" ──
+• Naturaleza: Llamada API -> API: POST /api/v1/auth/login
+• Pestaña [HEADERS HTTP]:
+    - Content-Type : application/json
+    - Accept       : application/json
+• Pestaña [BODY RAW / JSON]:
+    {
+      "email": "tester@organismo.gob.ar",
+      "password": "MiPasswordSeguro"
+    }
+• Pestaña [EXTRACCIÓN DE CONTEXTO] (guardamos el JWT para los pasos siguientes):
+    - Variable: token_jwt
+      Origen/Expresión: jsonpath -> $.access_token
+• Sección [Validaciones Automáticas (Asserts)]:
+    1) Tipo: status_code | Operador: equals     | Valor: 200          (Snippet: validar_login_correcto)
+    2) Tipo: jsonpath    | Expr: $.access_token | Op: len_gt | Val: 20
+    3) Tipo: jsonpath    | Expr: $.token_type   | Op: equals | Val: bearer
+
+── PASO 2 (Orden 2): "Consultar Perfil Autenticado (/me)" ──
+• Naturaleza: Llamada API -> API: GET /api/v1/usuarios/me
+• Pestaña [HEADERS HTTP] (inyectamos el token capturado en el Paso 1):
+    - Authorization : Bearer {{token_jwt}}
+    - Accept        : application/json
+• Sección [Validaciones Automáticas (Asserts)]:
+    1) Tipo: status_code | Operador: equals | Valor: 200
+    2) Tipo: jsonpath    | Expr: $.email    | Op: equals | Valor: tester@organismo.gob.ar
+    3) Tipo: jsonpath    | Expr: $.activo   | Op: equals | Valor: true`
+      },
+      {
+        titulo: "EJEMPLO 3: Flujo Completo con Captura y Encadenamiento de Variables",
+        categoria: "Captura de Variables {{...}}",
+        desc: "Cómo encadenar 3 pasos reales: 1) Login -> captura token, 2) Crear un recurso -> captura su ID y código generado, 3) Consultar ese recurso recién creado usando las variables capturadas.",
+        valor:
+`── PASO 1 (Orden 1): "Autenticación" ──
+• API: POST /api/v1/auth/login  (Body con email y password)
+• [EXTRACCIÓN DE CONTEXTO]:
+    - Variable: token_jwt   <-  $.access_token
+• [Asserts]:
+    - status_code equals 200
+
+── PASO 2 (Orden 2): "Crear Nuevo Trámite" ──
+• API: POST /api/v1/tramites
+• [HEADERS HTTP]:
+    - Authorization : Bearer {{token_jwt}}
+    - Content-Type  : application/json
+• [BODY RAW / JSON]:
+    {
+      "asunto": "Prueba QA automática",
+      "reparticion_id": 5
+    }
+• [EXTRACCIÓN DE CONTEXTO] (capturamos lo que el servidor acaba de crear):
+    1) Variable: tramite_id     <-  $.id
+    2) Variable: tramite_codigo <-  $.codigo
+• [Asserts]:
+    1) status_code equals 201
+    2) jsonpath $.id gt 0
+
+── PASO 3 (Orden 3): "Verificar que el Trámite Existe y Coincide" ──
+• API: GET /api/v1/tramites/{{tramite_id}}   <-- Usa el ID del Paso 2 en la URL
+• [HEADERS HTTP]:
+    - Authorization : Bearer {{token_jwt}}   <-- Usa el token del Paso 1
+• [Asserts]:
+    1) status_code equals 200
+    2) jsonpath $.id     equals {{tramite_id}}
+    3) jsonpath $.codigo equals {{tramite_codigo}}
+
+💡 REGLA DE ORO: Todo lo que guardes en [EXTRACCIÓN DE CONTEXTO] con nombre "mi_var"
+   se puede usar en CUALQUIER paso posterior escribiendo {{mi_var}} en URL, Headers, Body o Asserts.`
+      },
+      {
+        titulo: "EJEMPLO 4: Pruebas de Rendimiento HTTP (SLA y Modo Benchmark P95)",
+        categoria: "Performance HTTP",
+        desc: "Dos formas de medir rendimiento sin scripts: validar SLA en una llamada única o lanzar N peticiones concurrentes para obtener Min, Promedio, P50, P95, Máx y RPS.",
+        valor:
+`── MODO A: SLA en Llamada Simple (Iteraciones = 1) ──
+• Paso API normal + Assert:
+    Tipo: response_time_ms | Métrica: (vacío) | Operador: less_than | Valor: 500
+
+── MODO B: Benchmark de Carga (ej. Búsqueda Incremental 30 req x 5 hilos) ──
+• Paso API -> sección "Modo Benchmark / Prueba de Carga HTTP":
+    Iteraciones: 30  |  Concurrencia: 5
+• Asserts automáticos:
+    1) Tipo: response_time_ms | Métrica: p95        | less_than | 800
+    2) Tipo: response_time_ms | Métrica: max        | less_than | 1500
+    3) Tipo: response_time_ms | Métrica: error_rate | equals    | 0
+• El Reporte PDF incluirá la tabla con Min, Promedio, P50, P95, Máx, RPS y % Error.`
+      },
+      {
+        titulo: "EJEMPLO 5: Auditoría SQL en PostgreSQL (EXPLAIN ANALYZE y Conexiones)",
+        categoria: "Performance SQL",
+        desc: "Detecta automáticamente Sequential Scan y tiempo real de ejecución en consultas ILIKE/paginación, o controla conexiones activas en PostgreSQL.",
+        valor:
+`── USO A: Detectar Sequential Scan con EXPLAIN ANALYZE ──
+• Naturaleza: Consulta / Comando SQL BD
+• Activar switch: "Activar Asistente EXPLAIN ANALYZE (PostgreSQL)"
+• SQL: SELECT id, apellido_nombre FROM agente WHERE apellido_nombre ILIKE '%gomez%' LIMIT 25
+• Asserts:
+    1) Tipo: jsonpath         | Expr: $.explain_analyze.has_seq_scan | equals    | false
+    2) Tipo: response_time_ms | Métrica: sql                         | less_than | 200
+
+── USO B: Controlar Volumen o Conexiones Activas de PostgreSQL ──
+• SQL: SELECT count(*) AS activas FROM pg_stat_activity WHERE state = 'active'
+• Assert:
+    Tipo: sql_equals | Expr: activas | less_than | 50`
+      },
+      {
+        titulo: "EJEMPLO 6: Automatización de UI Real con Playwright (Debounce, Consistencia y Login)",
+        categoria: "UI Playwright",
+        desc: "Ejecuta Chromium real en segundo plano para contar peticiones HTTP de búsqueda incremental, detectar race conditions en tabla y sacar captura automática para el PDF.",
+        valor:
+`── USO A: Validación B (Debounce en Búsqueda Incremental Filament/Livewire) ──
+• Naturaleza: Navegador / UI Real (Playwright)
+• URL Inicial: https://sag.mecontuc.gob.ar/admin/agentes | Filtro Red: /livewire
+• Acciones UI:
+    1) wait_selector -> input[type='search']
+    2) reset_network_counter
+    3) type          -> input[type='search'] | Valor: administrac | Delay: 40 ms
+    4) wait_ms       -> 1000
+• Asserts:
+    1) jsonpath $.ui_metrics.network_requests_count lte 3
+    2) jsonpath $.ui_metrics.network_errors equals 0
+
+── USO B: Validación D (Race Condition — término 1 reemplazado por término 2) ──
+• Acciones UI:
+    type('perez', 30ms) -> clear -> type('gomez', 30ms) -> wait_ms(1200) -> assert_text('table tbody', 'gomez')
+
+── USO C: Login Visual Completo en cualquier sistema web ──
+• Acciones UI: fill(email) -> fill(password) -> click(submit) -> wait_ms(1500) -> assert_text('body', 'Panel')`
+      },
+      {
+        titulo: "EJEMPLO 7: Telemetría (CPU/RAM/PG) y Comparador Multi-Escenario (Línea Base vs Optimizado)",
+        categoria: "Etapa 3 — Telemetría",
+        desc: "Cada ejecución guarda automáticamente CPU %, RAM % y conexiones PostgreSQL. Desde el botón 'Comparador Rendimiento' podés contrastar Línea Base vs Optimizado y ver la curva 1k → 1M.",
+        valor:
+`1) En Perfiles de Entorno definí la variable 'escenario' (ej: "E01 - 1.000 reg", "E06 - 1.000.000 reg").
+2) Ejecutá el caso para cada volumen y luego optimizá (ej: índice pg_trgm + debounce).
+3) Presioná 'Comparador Rendimiento' en esta barra superior para comparar:
+   • Delta % de Promedio, P95, Peticiones HTTP y CPU Máxima
+   • Gráfico de barras comparativo Multi-Escenario
+   • Tabla completa con SQL ms, Seq Scan / Index OK y Conexiones PostgreSQL`
+      },
+      {
+        titulo: "Cómo llenar un Paso Manual con Evidencia Visual",
         categoria: "Paso Manual",
-        valor: "Naturaleza: Verificación Manual | Nombre: Verificar cartel de confirmación\nDetalle Adicional: El modal debe mostrar el código de trámite generado.\nAl ejecutar -> Observación: 'Se visualiza código #4592 correctamente' + Captura PNG adjunta -> Botón EXITOSO.",
-        desc: "La observación y la captura quedan visibles en la tabla de ejecución y embebidas en el PDF."
+        valor: "Naturaleza: Verificación Manual | Nombre: Verificar cartel de confirmación\nDetalle Adicional: El modal debe mostrar el código de trámite generado.\nAl ejecutar -> Observación: 'Se visualiza código #4592 correctamente' + Captura PNG pegada (Ctrl+V o arrastrar) + Anotar Imagen -> Botón EXITOSO.",
+        desc: "La observación y la captura anotada quedan visibles en la tabla de ejecución y embebidas en el PDF."
       },
       {
         titulo: "Cómo llenar la Programación Recurrente (Scheduler)",
@@ -731,6 +953,11 @@ export default function CaseDetail() {
   const [
     openHelpGuide,
     setOpenHelpGuide
+  ] = useState(false);
+
+  const [
+    openPerfComparator,
+    setOpenPerfComparator
   ] = useState(false);
 
   const [
@@ -2787,21 +3014,26 @@ export default function CaseDetail() {
                   />
 
                   <Tooltip title="Guía de Ayuda: Cómo llenar y usar esta pantalla">
-                    <Button
+                    <IconButton
+                      color="primary"
                       size="small"
-                      variant="outlined"
-                      color="info"
-                      startIcon={<HelpOutlineIcon fontSize="small" />}
                       onClick={() => setOpenHelpGuide(true)}
                       sx={{
-                        borderRadius: "20px",
-                        textTransform: "none",
-                        fontWeight: 600,
-                        py: 0.2
+                        bgcolor: isDark
+                          ? "rgba(255,255,255,0.06)"
+                          : "rgba(0,92,162,0.08)",
+                        border: isDark
+                          ? "1px solid rgba(255,255,255,0.12)"
+                          : "1px solid rgba(0,92,162,0.2)",
+                        "&:hover": {
+                          bgcolor: isDark
+                            ? "rgba(255,255,255,0.12)"
+                            : "rgba(0,92,162,0.15)",
+                        },
                       }}
                     >
-                      Ayuda de Pantalla
-                    </Button>
+                      <HelpOutlineIcon fontSize="small" />
+                    </IconButton>
                   </Tooltip>
                 </Stack>
 
@@ -2969,6 +3201,25 @@ export default function CaseDetail() {
                     Clonar Caso
                   </Button>
                 </span>
+              </Tooltip>
+
+              <Tooltip title="Comparar rendimiento multi-escenario (Línea Base vs Optimizado) y telemetría CPU / RAM / PostgreSQL">
+                <Button
+                  variant="outlined"
+                  color="info"
+                  startIcon={<SpeedIcon />}
+                  onClick={() => setOpenPerfComparator(true)}
+                  sx={{
+                    height: 40,
+                    borderRadius: "8px",
+                    textTransform: "none",
+                    px: 2,
+                    fontWeight: 700,
+                    whiteSpace: "nowrap"
+                  }}
+                >
+                  Comparador Rendimiento
+                </Button>
               </Tooltip>
 
               <Tooltip title={(!can("ejecucion_ejecutar") && !can("ejecucion_crear")) ? "No tenés permiso para ejecutar pruebas (requiere 'ejecucion_ejecutar')" : "Ejecutar todos los pasos secuenciales"}>
@@ -5588,6 +5839,14 @@ export default function CaseDetail() {
           </Stack>
         </DialogActions>
       </Dialog>
+
+      {/* MODAL COMPARADOR DE RENDIMIENTO MULTI-ESCENARIO Y TELEMETRÍA (ETAPA 3) */}
+      <PerformanceComparatorModal
+        open={openPerfComparator}
+        onClose={() => setOpenPerfComparator(false)}
+        casoId={Number(casoId)}
+        casoNombre={caso?.nombre}
+      />
 
       {/* MODAL DE AYUDA CONTEXTUAL INSTITUCIONAL (LOS 4 PILARES) */}
       <HelpGuideModal

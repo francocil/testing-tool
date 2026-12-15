@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from sqlalchemy.orm import Session
 
 from db.session import get_db
 from core.permissions import require_permission
+from services.auth_service import enviar_correo_bienvenida_usuario_bg
 
 from services.usuario import (
     get_usuarios,
@@ -48,8 +49,16 @@ def obtener_usuario(usuario_id: int, db: Session = Depends(get_db)):
     response_model_exclude_none=True,
     dependencies=[Depends(require_permission("seguridad_usuario_crear"))]
 )
-def crear_usuario(data: UsuarioCreate, db: Session = Depends(get_db)):
-    return create_usuario(db, data)
+def crear_usuario(
+    request: Request,
+    data: UsuarioCreate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    nuevo = create_usuario(db, data)
+    request_origin = request.headers.get("origin") or request.headers.get("referer")
+    background_tasks.add_task(enviar_correo_bienvenida_usuario_bg, nuevo.id, request_origin)
+    return nuevo
 
 
 @router.put(

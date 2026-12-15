@@ -962,6 +962,27 @@ def _construir_bloque_tecnico_desarrollador(
                 Paragraph(f"<b>{clean_txt(status_code)}</b>", styles["value"]),
             ])
 
+        benchmark = response_json.get("benchmark") if isinstance(response_json, dict) else None
+        if isinstance(benchmark, dict) and benchmark.get("iteraciones"):
+            err_pct = benchmark.get("error_rate_pct", 0)
+            err_color = "#C62828" if float(err_pct or 0) > 0 else "#2E7D32"
+            bench_html = (
+                f"Iteraciones: <b>{clean_txt(benchmark.get('iteraciones'))}</b> &nbsp;|&nbsp; "
+                f"Concurrencia: <b>{clean_txt(benchmark.get('concurrencia'))}</b> &nbsp;|&nbsp; "
+                f"Exitosas: <b>{clean_txt(benchmark.get('exitosas'))}</b> &nbsp;|&nbsp; "
+                f"Error: <font color='{err_color}'><b>{clean_txt(err_pct)}%</b></font><br/>"
+                f"Min: <b>{clean_txt(benchmark.get('min_ms'))} ms</b> &nbsp;|&nbsp; "
+                f"Promedio: <b>{clean_txt(benchmark.get('avg_ms'))} ms</b> &nbsp;|&nbsp; "
+                f"P50: <b>{clean_txt(benchmark.get('p50_ms'))} ms</b> &nbsp;|&nbsp; "
+                f"P95: <b>{clean_txt(benchmark.get('p95_ms'))} ms</b> &nbsp;|&nbsp; "
+                f"Máx: <b>{clean_txt(benchmark.get('max_ms'))} ms</b> &nbsp;|&nbsp; "
+                f"RPS: <b>{clean_txt(benchmark.get('rps'))}</b>"
+            )
+            rows.append([
+                Paragraph("<b>Benchmark HTTP (Carga):</b>", styles["label"]),
+                Paragraph(bench_html, styles["value"]),
+            ])
+
         res_headers = response_json.get("headers") if isinstance(response_json, dict) else None
         if isinstance(res_headers, dict) and res_headers:
             # Mostrar cabeceras principales para no saturar con cabeceras irrelevantes
@@ -1034,6 +1055,26 @@ def _construir_bloque_tecnico_desarrollador(
             ])
 
         if response_json:
+            explain_data = response_json.get("explain_analyze") if isinstance(response_json, dict) else None
+            if isinstance(explain_data, dict):
+                if explain_data.get("error"):
+                    rows.append([
+                        Paragraph("<b>EXPLAIN ANALYZE (PostgreSQL):</b>", styles["label"]),
+                        Paragraph(f"<font color='#C62828'>{clean_txt(explain_data.get('error'))}</font>", styles["value"]),
+                    ])
+                else:
+                    diag_color = "#C62828" if explain_data.get("has_seq_scan") else "#2E7D32"
+                    exp_html = (
+                        f"Execution Time: <b>{clean_txt(explain_data.get('execution_time_ms'))} ms</b> &nbsp;|&nbsp; "
+                        f"Planning Time: <b>{clean_txt(explain_data.get('planning_time_ms'))} ms</b> &nbsp;|&nbsp; "
+                        f"Filas reales: <b>{clean_txt(explain_data.get('actual_rows'))}</b><br/>"
+                        f"Buffers Shared Hit / Read: <b>{clean_txt(explain_data.get('shared_hit_blocks'))} / {clean_txt(explain_data.get('shared_read_blocks'))}</b><br/>"
+                        f"<font color='{diag_color}'><b>{clean_txt(explain_data.get('diagnostico'))}</b></font>"
+                    )
+                    rows.append([
+                        Paragraph("<b>EXPLAIN ANALYZE (PostgreSQL):</b>", styles["label"]),
+                        Paragraph(exp_html, styles["value"]),
+                    ])
             rows.append([
                 Paragraph("<b>Resultado SQL:</b>", styles["label"]),
                 Paragraph(format_code_for_pdf(response_json, 1800), styles["code"]),
@@ -1059,6 +1100,58 @@ def _construir_bloque_tecnico_desarrollador(
                 Paragraph("<b>Salida del Script:</b>", styles["label"]),
                 Paragraph(format_code_for_pdf(salida_script, 1500), styles["code"]),
             ])
+
+    # --------------------------------------------------------
+    # C2) NATURALEZA: NAVEGADOR / UI (PLAYWRIGHT)
+    # --------------------------------------------------------
+    elif tipo_norm == "ui_playwright":
+        if isinstance(request_json, dict):
+            ui_url_req = request_json.get("url")
+            if ui_url_req:
+                rows.append([
+                    Paragraph("<b>URL Inicial (Playwright):</b>", styles["label"]),
+                    Paragraph(clean_txt(ui_url_req), styles["value"]),
+                ])
+            acciones = request_json.get("acciones") or []
+            if acciones:
+                rows.append([
+                    Paragraph("<b>Acciones UI Ejecutadas:</b>", styles["label"]),
+                    Paragraph(format_code_for_pdf(acciones, 1200), styles["code"]),
+                ])
+
+        if isinstance(response_json, dict):
+            if response_json.get("final_url"):
+                rows.append([
+                    Paragraph("<b>URL Final / Título:</b>", styles["label"]),
+                    Paragraph(
+                        f"{clean_txt(response_json.get('final_url'))}<br/>"
+                        f"Título: <b>{clean_txt(response_json.get('page_title') or '-')}</b>",
+                        styles["value"],
+                    ),
+                ])
+            ui_m = response_json.get("ui_metrics")
+            if isinstance(ui_m, dict):
+                net_err = ui_m.get("network_errors", 0)
+                err_col = "#C62828" if int(net_err or 0) > 0 else "#2E7D32"
+                ui_html = (
+                    f"Acciones ejecutadas: <b>{clean_txt(ui_m.get('acciones_ejecutadas'))}</b> &nbsp;|&nbsp; "
+                    f"Filtro Red: <b>{clean_txt(ui_m.get('network_filter'))}</b><br/>"
+                    f"Peticiones HTTP (Debounce): <b>{clean_txt(ui_m.get('network_requests_count'))}</b> &nbsp;|&nbsp; "
+                    f"Errores HTTP: <font color='{err_col}'><b>{clean_txt(net_err)}</b></font><br/>"
+                    f"Latencia Red — Promedio: <b>{clean_txt(ui_m.get('network_avg_ms'))} ms</b> &nbsp;|&nbsp; "
+                    f"P95: <b>{clean_txt(ui_m.get('network_p95_ms'))} ms</b> &nbsp;|&nbsp; "
+                    f"Máx: <b>{clean_txt(ui_m.get('network_max_ms'))} ms</b>"
+                )
+                rows.append([
+                    Paragraph("<b>Métricas UI / Red (Playwright):</b>", styles["label"]),
+                    Paragraph(ui_html, styles["value"]),
+                ])
+                reqs_det = ui_m.get("requests_detalle") or []
+                if reqs_det:
+                    rows.append([
+                        Paragraph("<b>Peticiones XHR/Fetch Capturadas:</b>", styles["label"]),
+                        Paragraph(format_code_for_pdf(reqs_det, 1200), styles["code"]),
+                    ])
 
     # --------------------------------------------------------
     # D) NATURALEZA: SIMULADO (MOCK)
@@ -1659,6 +1752,21 @@ def generar_pdf_ejecucion_bytes(
             Paragraph(clean_txt(usuario_prueba_txt or "-"), body_style),
             Paragraph("<b>Perfil / Rol Evaluado:</b>", body_style),
             Paragraph(clean_txt(perfil_prueba_txt or "-"), body_style),
+        ])
+
+    ctx_pdf = ejecucion.contexto if isinstance(ejecucion.contexto, dict) else {}
+    tel_pdf = ctx_pdf.get("telemetria") if isinstance(ctx_pdf.get("telemetria"), dict) else None
+    if tel_pdf:
+        cpu_txt = f"{tel_pdf.get('cpu_max_pct')}%" if tel_pdf.get("cpu_max_pct") is not None else "-"
+        ram_txt = f"{tel_pdf.get('ram_max_pct')}%" if tel_pdf.get("ram_max_pct") is not None else "-"
+        pg_act = tel_pdf.get("pg_conexiones_activas_max")
+        pg_tot = tel_pdf.get("pg_conexiones_total_max")
+        pg_txt = f"{pg_act} activas / {pg_tot} totales" if pg_tot is not None else "-"
+        resumen_data.append([
+            Paragraph("<b>Telemetría CPU / RAM:</b>", body_style),
+            Paragraph(f"CPU máx: <b>{clean_txt(cpu_txt)}</b> | RAM máx: <b>{clean_txt(ram_txt)}</b>", body_style),
+            Paragraph("<b>Conexiones PostgreSQL:</b>", body_style),
+            Paragraph(f"<b>{clean_txt(pg_txt)}</b>", body_style),
         ])
 
     resumen_table = Table(

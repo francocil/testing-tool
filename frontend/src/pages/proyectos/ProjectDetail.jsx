@@ -11,11 +11,15 @@ import {
     Stack,
     Button,
     Divider,
+    IconButton,
+    Tooltip,
 } from "@mui/material";
 
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import EditIcon from "@mui/icons-material/Edit";
 import BarChartIcon from "@mui/icons-material/BarChart"; // 🔥 Icono para reportes
+import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
+import FolderSpecialIcon from "@mui/icons-material/FolderSpecial";
 
 import { getProyecto } from "../../api/proyectos";
 import {
@@ -29,7 +33,43 @@ import DocumentUploader from "../../components/documents/DocumentUploader";
 import DocumentList from "../../components/documents/DocumentList";
 import ModuleList from "../modulos/ModuleList";
 import ProjectAssignmentEditor from "./components/ProjectAssignmentEditor";
+import HelpGuideModal from "../../components/HelpGuideModal";
 import usePermission from "/src/hooks/usePermission";
+
+const AYUDA_DETALLE_PROYECTO = {
+    title: "Detalle del Proyecto y Gestión Integral",
+    subtitle: "Vista central de datos institucionales, documentación, módulos, calidad y equipo asignado",
+    icon: <FolderSpecialIcon color="primary" fontSize="large" />,
+    data: {
+        significado:
+            "Esta pantalla concentra toda la información estructural y operativa de un Proyecto de QA: su objetivo y contexto funcional, la pertenencia institucional (Repartición, Dirección y Área), los documentos adjuntos, la grilla completa de Módulos (con casos activos/inactivos, Working On y Finished), el acceso al Reporte de Calidad y la asignación de usuarios del equipo.",
+        uso: [
+            "1. ACCIONES SUPERIORES: Usa 'Reporte de Calidad' para analizar métricas de aprobación/fallo del proyecto y 'Editar' para actualizar nombre, estado, versión, objetivo, contexto o ubicación institucional.",
+            "2. DOCUMENTOS DEL PROYECTO: Arrastrá o seleccioná archivos (planes de prueba, especificaciones, PDFs) para adjuntarlos al proyecto; el equipo puede descargarlos en cualquier momento.",
+            "3. MÓDULOS DEL PROYECTO: Creá, buscá o editá los módulos funcionales del sistema. Desde la grilla podés ver la cantidad de casos activos/inactivos/totales, indicar en qué módulo estás trabajando ('Working On') o marcarlo como terminado ('Finished'), y entrar a sus Casos de Prueba.",
+            "4. USUARIOS ASIGNADOS AL PROYECTO: Si tenés permiso de administración, vinculá a los Testers, Desarrolladores y Responsables que participan en este proyecto para habilitar su trabajo y trazabilidad."
+        ],
+        donde: [
+            "Como punto de partida para organizar un sistema en módulos y diseñar sus casos de prueba.",
+            "Para consultar rápidamente el avance de QA por módulo (casos activos, quién está trabajando y qué módulos ya finalizaron).",
+            "Para centralizar documentación oficial del proyecto y generar reportes ejecutivos de calidad."
+        ],
+        ejemplos: [
+            {
+                titulo: "Flujo recomendado de trabajo en un Proyecto",
+                categoria: "Organización QA",
+                desc: "Secuencia habitual desde la creación del proyecto hasta la certificación",
+                valor: "1) Adjuntar especificación funcional en 'Documentos del Proyecto'\n2) Asignar Testers y Desarrolladores en 'Usuarios asignados'\n3) Crear Módulos (ej: Login, Novedades, Reportes)\n4) Marcar 'Working On' mientras se testea y 'Finished' al concluir\n5) Revisar métricas globales en 'Reporte de Calidad'"
+            },
+            {
+                titulo: "Control de equipo con Working On / Finished",
+                categoria: "Colaboración",
+                desc: "Evita que dos testers ejecuten o modifiquen el mismo módulo al mismo tiempo",
+                valor: "Silueta sin fondo -> Módulo libre\nÍcono relleno (#84CFED) -> En curso por el usuario indicado en el tooltip\nCheck verde (Finished) -> Módulo finalizado"
+            }
+        ]
+    }
+};
 
 const ProjectDetail = () => {
     const { id } = useParams();
@@ -39,6 +79,7 @@ const ProjectDetail = () => {
     const [proyecto, setProyecto] = useState(null);
     const [documentos, setDocumentos] = useState([]);
     const [error, setError] = useState(null);
+    const [openHelpGuide, setOpenHelpGuide] = useState(false);
 
     // 1) PROTECCIÓN DE ACCESO
     if (!can("proyecto_ver_todos")) {
@@ -96,9 +137,19 @@ const ProjectDetail = () => {
         <Box sx={{ p: 3 }}>
             {/* ENCABEZADO */}
             <Box sx={{ mb: 3, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <Stack direction="row" spacing={2} alignItems="center">
+                <Stack direction="row" spacing={1.5} alignItems="center">
                     <Button variant="text" startIcon={<ArrowBackIcon />} onClick={handleBack}>Volver</Button>
                     <Typography variant="h5" sx={{ fontWeight: 600 }}>Detalle del Proyecto</Typography>
+                    <Tooltip title="Guía de ayuda: Detalle del Proyecto">
+                        <IconButton
+                            color="primary"
+                            size="small"
+                            onClick={() => setOpenHelpGuide(true)}
+                            sx={{ bgcolor: "rgba(0,92,162,0.08)" }}
+                        >
+                            <HelpOutlineIcon fontSize="small" />
+                        </IconButton>
+                    </Tooltip>
                 </Stack>
 
                 <Stack direction="row" spacing={2}>
@@ -180,6 +231,16 @@ const ProjectDetail = () => {
                     <ProjectAssignmentEditor proyectoId={proyecto.id} />
                 </Box>
             )}
+
+            {/* MODAL DE AYUDA CONTEXTUAL */}
+            <HelpGuideModal
+                open={openHelpGuide}
+                onClose={() => setOpenHelpGuide(false)}
+                title={AYUDA_DETALLE_PROYECTO.title}
+                subtitle={AYUDA_DETALLE_PROYECTO.subtitle}
+                icon={AYUDA_DETALLE_PROYECTO.icon}
+                data={AYUDA_DETALLE_PROYECTO.data}
+            />
         </Box>
     );
 };

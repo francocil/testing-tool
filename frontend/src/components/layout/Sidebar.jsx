@@ -159,28 +159,18 @@ export default function Sidebar({ open, onOpen, onClose }) {
 
 
 
-  const glassBackground = isDark ? (theme.palette.background.default === "#0A0A0A" ? "rgba(10, 10, 10, 0.75)" : `${theme.palette.background.default}cc`) : "rgba(255, 255, 255, 0.75)";
+  // Sidebar neutro en ambos modos: omite el color de fondo de la paleta
+  const glassBackground = isDark
+    ? "rgba(10, 10, 10, 0.85)"
+    : "rgba(255, 255, 255, 0.80)";
 
-
-
-  // Configuración cromática institucional según modo y selección:
-
-  // Modo Claro: No seleccionado #005CA2, Seleccionado #005CA2 / #84CFED
-
-  // Modo Oscuro: No seleccionado #84CFED (alto contraste), Seleccionado #FEC800 (amarillo)
-
+  // Omite el color secundario/acento en ambos modos: usa siempre el Primario (con contraste WCAG)
   const getItemColor = (isActive) => {
-
-    if (!isDark) {
-
-      return isActive ? theme.palette.primary.main : (theme.palette.primary.dark || theme.palette.primary.main);
-
-    } else {
-
-      return isActive ? theme.palette.secondary.main : theme.palette.primary.main;
-
+    const primaryReadable = theme.palette.custom?.sidebarText || theme.palette.primary.main;
+    if (isActive) {
+      return primaryReadable;
     }
-
+    return primaryReadable;
   };
 
 
@@ -526,7 +516,7 @@ export default function Sidebar({ open, onOpen, onClose }) {
 
                         width: "4px",
 
-                        backgroundColor: isDark ? (theme.palette.secondary.main || theme.palette.primary.main) : theme.palette.primary.main,
+                        backgroundColor: theme.palette.custom?.sidebarText || theme.palette.primary.main,
                         borderRadius: "0 4px 4px 0",
 
                         transition: "all 0.3s ease",

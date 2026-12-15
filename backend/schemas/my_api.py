@@ -87,6 +87,7 @@ class ApiTestRequest(BaseModel):
     headers: Optional[Dict[str, Any]] = None
     body: Optional[Dict[str, Any]] = None
     timeout: Optional[int] = 10
+    allow_redirects: Optional[bool] = True
 
 class ApiTestResponse(BaseModel):
     status_code: int
@@ -94,3 +95,6 @@ class ApiTestResponse(BaseModel):
     body: Any
     ok: bool
     elapsed_ms: int
+    final_url: Optional[str] = None
+    redirected: bool = False
+    redirect_chain: List[Dict[str, Any]] = []

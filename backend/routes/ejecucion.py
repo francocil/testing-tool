@@ -462,3 +462,64 @@ def export_funcional_ejecucion(ejecucion_id: int, db: Session = Depends(get_db))
         "contexto_final": ejecucion.contexto or {},
         "pasos": pasos_funcionales,
     }
+
+
+# ============================================================
+# Comparador de Rendimiento Multi-Escenario (Etapa 3)
+# ============================================================
+
+@router.get(
+    "/caso/{caso_id}/comparador-rendimiento",
+    response_model=dict,
+    dependencies=[Depends(require_permission("ejecucion_ver_todos"))],
+)
+def comparador_rendimiento_caso(
+    caso_id: int,
+    limit: int = 20,
+    db: Session = Depends(get_db),
+):
+    from services.telemetria_service import calcular_resumen_rendimiento_ejecucion
+
+    limit_safe = max(2, min(50, int(limit or 20)))
+    ejecuciones = (
+        db.query(EjecucionModel)
+        .options(joinedload(EjecucionModel.pasos))
+        .filter(EjecucionModel.caso_id == caso_id)
+        .order_by(EjecucionModel.id.desc())
+        .limit(limit_safe)
+        .all()
+    )
+
+    items = []
+    for ej in reversed(ejecuciones):
+        ctx = ej.contexto if isinstance(ej.contexto, dict) else {}
+        resumen = ctx.get("resumen_rendimiento")
+        if not isinstance(resumen, dict):
+            resumen = calcular_resumen_rendimiento_ejecucion(ej, ej.pasos or [], contexto=ctx)
+
+        items.append({
+            "ejecucion_id": ej.id,
+            "fecha": ej.fecha_inicio.isoformat() if ej.fecha_inicio else None,
+            "estado": ej.estado,
+            "resultado_global": ej.resultado_global,
+            "porcentaje_aceptacion": ej.porcentaje_aceptacion,
+            "escenario": resumen.get("escenario") or "Estándar",
+            "duracion_total_ms": resumen.get("duracion_total_ms", 0.0),
+            "avg_ms": resumen.get("avg_ms", 0.0),
+            "p95_ms": resumen.get("p95_ms", 0.0),
+            "max_ms": resumen.get("max_ms", 0.0),
+            "http_requests": resumen.get("http_requests", 0),
+            "sql_execution_time_ms": resumen.get("sql_execution_time_ms"),
+            "has_seq_scan": resumen.get("has_seq_scan"),
+            "seq_scan_tables": resumen.get("seq_scan_tables") or [],
+            "cpu_max_pct": resumen.get("cpu_max_pct"),
+            "ram_max_pct": resumen.get("ram_max_pct"),
+            "pg_conexiones_activas_max": resumen.get("pg_conexiones_activas_max"),
+            "pg_conexiones_total_max": resumen.get("pg_conexiones_total_max"),
+        })
+
+    return {
+        "caso_id": caso_id,
+        "total_ejecuciones": len(items),
+        "ejecuciones": items,
+    }

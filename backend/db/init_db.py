@@ -16,8 +16,8 @@ s_stg_ip = os.getenv("STAGING_HOST", "10.0.0.1")
 s_admin_email = os.getenv("ADMIN_EMAIL", "admin@example.com")
 s_admin_pass = os.getenv("ADMIN_PASSWORD", "DefaultAdminPass123")
 s_cicd_key = os.getenv("WEBHOOK_API_KEY", "cicd_default_key")
-s_mail_from = os.getenv("MAIL_FROM", "no-reply@example.com")
-s_mail_server = os.getenv("MAIL_SERVER", "smtp.example.com")
+s_mail_from = os.getenv("MAIL_FROM", "hit@dgidd.gob.ar")
+s_mail_server = os.getenv("MAIL_SERVER", "zimbra.dime.gob.ar")
 
 def seed_parametros(db: Session) -> None:
     parametros_base = [

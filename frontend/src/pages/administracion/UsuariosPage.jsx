@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo } from "react";
 import {
   Box, Typography, Paper, Stack, Button, Table, TableBody, TableCell,
   TableHead, TableRow, TablePagination, TextField, Chip, InputAdornment,
-  IconButton, Tooltip
+  IconButton, Tooltip, MenuItem
 } from "@mui/material";
 
 import PersonAddIcon from "@mui/icons-material/PersonAdd";
@@ -53,6 +53,7 @@ export default function UsuariosPage() {
   const [usuarios, setUsuarios] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filtro, setFiltro] = useState("");
+  const [ordenNombre, setOrdenNombre] = useState("asc");
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [showRoleEditor, setShowRoleEditor] = useState(false);
@@ -78,13 +79,18 @@ export default function UsuariosPage() {
 
   const usuariosFiltrados = useMemo(() => {
     const t = filtro.toLowerCase();
-    return usuarios.filter(
-      (u) =>
-        u.nombre.toLowerCase().includes(t) ||
-        u.email.toLowerCase().includes(t) ||
-        (u.telegram_chat_id && u.telegram_chat_id.includes(t))
-    );
-  }, [usuarios, filtro]);
+    return usuarios
+      .filter(
+        (u) =>
+          (u.nombre || "").toLowerCase().includes(t) ||
+          (u.email || "").toLowerCase().includes(t) ||
+          (u.telegram_chat_id && u.telegram_chat_id.includes(t))
+      )
+      .sort((a, b) => {
+        const cmp = (a.nombre || "").localeCompare(b.nombre || "", "es", { sensitivity: "base" });
+        return ordenNombre === "desc" ? -cmp : cmp;
+      });
+  }, [usuarios, filtro, ordenNombre]);
 
   if (!can("seguridad_usuario_ver"))
     return (
@@ -127,25 +133,41 @@ export default function UsuariosPage() {
       </Stack>
 
       <Paper elevation={3} sx={{ p: 2, mb: 3, borderRadius: 3 }}>
-        <TextField
-          fullWidth
-          variant="outlined"
-          size="small"
-          placeholder="Buscar por nombre, email o Chat ID..."
-          value={filtro}
-          onChange={(e) => {
-            setFiltro(e.target.value);
-            setPage(0);
-          }}
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={2} alignItems="center">
+          <TextField
+            fullWidth
+            variant="outlined"
+            size="small"
+            placeholder="Buscar por nombre, email o Chat ID..."
+            value={filtro}
+            onChange={(e) => {
+              setFiltro(e.target.value);
+              setPage(0);
+            }}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon color="action" />
+                </InputAdornment>
+              ),
+            }}
+          />
 
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchIcon color="action" />
-              </InputAdornment>
-            ),
-          }}
-        />
+          <TextField
+            select
+            size="small"
+            label="Ordenar por nombre"
+            value={ordenNombre}
+            onChange={(e) => {
+              setOrdenNombre(e.target.value);
+              setPage(0);
+            }}
+            sx={{ minWidth: { xs: "100%", sm: 210 } }}
+          >
+            <MenuItem value="asc">Nombre (A - Z)</MenuItem>
+            <MenuItem value="desc">Nombre (Z - A)</MenuItem>
+          </TextField>
+        </Stack>
       </Paper>
 
       <Paper

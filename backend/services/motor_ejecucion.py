@@ -218,6 +218,55 @@ def _evaluar_asserts(ejec_paso: EjecucionPaso, paso: Paso, contexto: dict, db: S
                         pass_assert = esp_str in val_str
                 else:
                     pass_assert = bool(re.search(esp_str, val_str))
+            elif tipo == "response_time_ms":
+                metric_key = (expr_text or "").strip().lower()
+                bench = res_json.get("benchmark") if isinstance(res_json, dict) else None
+                explain = res_json.get("explain_analyze") if isinstance(res_json, dict) else None
+                ui_m = res_json.get("ui_metrics") if isinstance(res_json, dict) else None
+
+                if metric_key == "p95" and isinstance(bench, dict):
+                    medido = float(bench.get("p95_ms", 0.0))
+                elif metric_key == "p95" and isinstance(ui_m, dict):
+                    medido = float(ui_m.get("network_p95_ms", 0.0))
+                elif metric_key == "avg" and isinstance(bench, dict):
+                    medido = float(bench.get("avg_ms", 0.0))
+                elif metric_key == "avg" and isinstance(ui_m, dict):
+                    medido = float(ui_m.get("network_avg_ms", 0.0))
+                elif metric_key == "max" and isinstance(bench, dict):
+                    medido = float(bench.get("max_ms", 0.0))
+                elif metric_key == "max" and isinstance(ui_m, dict):
+                    medido = float(ui_m.get("network_max_ms", 0.0))
+                elif metric_key == "min" and isinstance(bench, dict):
+                    medido = float(bench.get("min_ms", 0.0))
+                elif metric_key == "p50" and isinstance(bench, dict):
+                    medido = float(bench.get("p50_ms", 0.0))
+                elif metric_key in ("error_rate", "error_rate_pct") and isinstance(bench, dict):
+                    medido = float(bench.get("error_rate_pct", 0.0))
+                elif metric_key in ("sql", "execution_time", "execution_time_ms") and isinstance(explain, dict):
+                    medido = float(explain.get("execution_time_ms", 0.0))
+                elif isinstance(bench, dict):
+                    medido = float(bench.get("avg_ms", getattr(ejec_paso, "duracion_ms", 0.0) or 0.0))
+                elif isinstance(explain, dict) and explain.get("execution_time_ms") is not None:
+                    medido = float(explain.get("execution_time_ms", 0.0))
+                else:
+                    medido = float(getattr(ejec_paso, "duracion_ms", 0.0) or 0.0)
+
+                valor_obtenido = round(medido, 2)
+                esp_num = float(str(esperado or "0").strip())
+                if op in ("lt", "less_than"):
+                    pass_assert = medido < esp_num
+                elif op == "lte":
+                    pass_assert = medido <= esp_num
+                elif op in ("gt", "greater_than"):
+                    pass_assert = medido > esp_num
+                elif op == "gte":
+                    pass_assert = medido >= esp_num
+                elif op == "equals":
+                    pass_assert = round(medido, 2) == round(esp_num, 2)
+                elif op == "not_equals":
+                    pass_assert = round(medido, 2) != round(esp_num, 2)
+                else:
+                    pass_assert = medido <= esp_num
             elif tipo == "length":
                 valor_obtenido = len(body_text)
                 val_len = len(body_text)
@@ -380,6 +429,22 @@ def _extraer_variables_contexto(
     if match:
         html_csrf_token = match.group(1)
 
+    # Soporte nativo para Filament / Livewire 3 (wire:snapshot)
+    html_livewire_snapshot = None
+    snap_matches = re.findall(r'wire:snapshot=["\']([^"\']+)["\']', res_body_text, re.IGNORECASE)
+    if snap_matches:
+        import html as _html_mod
+        # Priorizar el snapshot que contiene el formulario de login/datos (evitando Notifications)
+        chosen_snap = None
+        for sm in snap_matches:
+            unescaped = _html_mod.unescape(sm)
+            if "email" in unescaped or "authenticate" in unescaped or "login" in unescaped.lower():
+                chosen_snap = unescaped
+                break
+        if chosen_snap is None:
+            chosen_snap = _html_mod.unescape(snap_matches[0])
+        html_livewire_snapshot = json.dumps(chosen_snap)
+
     for var_destino, expr in ext_map.items():
         if not var_destino or not expr:
             continue
@@ -404,6 +469,13 @@ def _extraer_variables_contexto(
                 val_extraido = xsrf_cookie_val
             elif "xsrf-token" in res_headers_lower:
                 val_extraido = res_headers_lower["xsrf-token"]
+
+        if (
+            val_extraido is None
+            and html_livewire_snapshot
+            and ("snapshot" in var_lower or "snapshot" in expr_lower or "livewire" in expr_lower)
+        ):
+            val_extraido = html_livewire_snapshot
 
         if (
             val_extraido is None
@@ -722,46 +794,181 @@ def _ejecutar_paso_automatico_real(
             else:
                 request_kwargs["content"] = str(payload_data)
 
-        with httpx.Client(
-            verify=verify_ssl,
-            follow_redirects=follow_redirects
-        ) as client:
-            response = client.request(
-                metodo,
-                url,
-                **request_kwargs
-            )
-            res_body_text = response.text
-            try:
-                res_json_parsed = response.json()
-            except Exception:
-                res_json_parsed = None
+        raw_iters = parametros_json.get("benchmark_iteraciones") or 1
+        raw_conc = parametros_json.get("benchmark_concurrencia") or 1
+        try:
+            bench_iters = max(1, min(200, int(raw_iters)))
+        except Exception:
+            bench_iters = 1
+        try:
+            bench_conc = max(1, min(20, int(raw_conc)))
+        except Exception:
+            bench_conc = 1
 
+        if bench_iters > 1:
+            from concurrent.futures import ThreadPoolExecutor, as_completed
+            import math
+            import time
+
+            def _run_single_req(_idx: int):
+                t0 = time.perf_counter()
+                try:
+                    with httpx.Client(verify=verify_ssl, follow_redirects=follow_redirects) as c:
+                        r = c.request(metodo, url, **request_kwargs)
+                        elapsed = (time.perf_counter() - t0) * 1000.0
+                        return {
+                            "ok": r.is_success,
+                            "status_code": r.status_code,
+                            "ms": elapsed,
+                            "response": r,
+                            "error": None,
+                        }
+                except Exception as req_ex:
+                    elapsed = (time.perf_counter() - t0) * 1000.0
+                    return {
+                        "ok": False,
+                        "status_code": 0,
+                        "ms": elapsed,
+                        "response": None,
+                        "error": str(req_ex),
+                    }
+
+            wall_t0 = time.perf_counter()
+            samples = []
+            with ThreadPoolExecutor(max_workers=bench_conc) as pool:
+                futures = [pool.submit(_run_single_req, i) for i in range(bench_iters)]
+                for fut in as_completed(futures):
+                    samples.append(fut.result())
+            total_wall_ms = (time.perf_counter() - wall_t0) * 1000.0
+
+            latencies = sorted([s["ms"] for s in samples])
+            exitosas = sum(1 for s in samples if s["ok"])
+            fallidas = len(samples) - exitosas
+            status_counts: Dict[str, int] = {}
+            for s in samples:
+                sc_key = str(s["status_code"] or "ERR")
+                status_counts[sc_key] = status_counts.get(sc_key, 0) + 1
+
+            def _pct(sorted_vals: list[float], p: float) -> float:
+                if not sorted_vals:
+                    return 0.0
+                idx = max(0, min(len(sorted_vals) - 1, math.ceil((p / 100.0) * len(sorted_vals)) - 1))
+                return round(sorted_vals[idx], 2)
+
+            avg_ms = round(sum(latencies) / len(latencies), 2) if latencies else 0.0
+            min_ms = round(latencies[0], 2) if latencies else 0.0
+            max_ms = round(latencies[-1], 2) if latencies else 0.0
+            p50_ms = _pct(latencies, 50)
+            p95_ms = _pct(latencies, 95)
+            error_rate_pct = round((fallidas / len(samples)) * 100.0, 2) if samples else 0.0
+            rps = round(len(samples) / (total_wall_ms / 1000.0), 2) if total_wall_ms > 0 else 0.0
+
+            benchmark_metrics = {
+                "iteraciones": bench_iters,
+                "concurrencia": bench_conc,
+                "exitosas": exitosas,
+                "fallidas": fallidas,
+                "error_rate_pct": error_rate_pct,
+                "min_ms": min_ms,
+                "avg_ms": avg_ms,
+                "p50_ms": p50_ms,
+                "p95_ms": p95_ms,
+                "max_ms": max_ms,
+                "total_wall_ms": round(total_wall_ms, 2),
+                "rps": rps,
+                "status_codes": status_counts,
+            }
+
+            last_resp_sample = next((s for s in reversed(samples) if s["response"] is not None), None)
+            if last_resp_sample is not None:
+                response = last_resp_sample["response"]
+                res_body_text = response.text
+                try:
+                    res_json_parsed = response.json()
+                except Exception:
+                    res_json_parsed = None
+                last_status = response.status_code
+                last_headers = dict(response.headers)
+            else:
+                response = None
+                res_body_text = samples[-1]["error"] if samples else "Sin respuesta"
+                res_json_parsed = None
+                last_status = 0
+                last_headers = {}
+
+            ejec_paso.duracion_ms = avg_ms
             ejec_paso.valor_obtenido = res_body_text
             ejec_paso.response_json = {
-                "status_code": response.status_code,
+                "status_code": last_status,
                 "body": res_body_text,
                 "json": res_json_parsed,
-                "headers": dict(response.headers)
+                "headers": last_headers,
+                "benchmark": benchmark_metrics,
             }
-            ejec_paso.tipo_resultado = (
-                "ok"
-                if response.is_success
-                else "error"
-            )
-            _extraer_variables_contexto(
-                response,
-                res_body_text,
-                res_json_parsed,
-                paso,
-                ctx
-            )
+            ejec_paso.tipo_resultado = "ok" if fallidas == 0 else "error"
+            ctx["response_time_ms"] = str(avg_ms)
+            ctx["benchmark_avg_ms"] = str(avg_ms)
+            ctx["benchmark_p95_ms"] = str(p95_ms)
+            ctx["benchmark_max_ms"] = str(max_ms)
+            ctx["benchmark_error_rate"] = str(error_rate_pct)
+
+            if response is not None:
+                _extraer_variables_contexto(
+                    response,
+                    res_body_text,
+                    res_json_parsed,
+                    paso,
+                    ctx
+                )
             _evaluar_asserts(
                 ejec_paso,
                 paso,
                 ctx,
                 db=db
             )
+        else:
+            with httpx.Client(
+                verify=verify_ssl,
+                follow_redirects=follow_redirects
+            ) as client:
+                response = client.request(
+                    metodo,
+                    url,
+                    **request_kwargs
+                )
+                ejec_paso.duracion_ms = round((datetime.now() - inicio).total_seconds() * 1000.0, 2)
+                ctx["response_time_ms"] = str(ejec_paso.duracion_ms)
+                res_body_text = response.text
+                try:
+                    res_json_parsed = response.json()
+                except Exception:
+                    res_json_parsed = None
+
+                ejec_paso.valor_obtenido = res_body_text
+                ejec_paso.response_json = {
+                    "status_code": response.status_code,
+                    "body": res_body_text,
+                    "json": res_json_parsed,
+                    "headers": dict(response.headers)
+                }
+                ejec_paso.tipo_resultado = (
+                    "ok"
+                    if response.is_success
+                    else "error"
+                )
+                _extraer_variables_contexto(
+                    response,
+                    res_body_text,
+                    res_json_parsed,
+                    paso,
+                    ctx
+                )
+                _evaluar_asserts(
+                    ejec_paso,
+                    paso,
+                    ctx,
+                    db=db
+                )
     except Exception as ex:
         err_msg = f"Error HTTP/Red: {str(ex)}"
         ejec_paso.tipo_resultado = "error_tecnico"
@@ -784,7 +991,8 @@ def _ejecutar_paso_automatico_real(
         )
 
     fin = datetime.now()
-    ejec_paso.duracion_ms = (fin - inicio).total_seconds() * 1000.0
+    if not ejec_paso.duracion_ms:
+        ejec_paso.duracion_ms = round((fin - inicio).total_seconds() * 1000.0, 2)
     ejec_paso.fecha = fin
     ejec_paso.auditoria_json = {
         "fecha_inicio": inicio.isoformat(),
@@ -832,7 +1040,8 @@ def _ejecutar_paso_automatico_simulado(
         db=db
     )
     fin = datetime.now()
-    ejec_paso.duracion_ms = (fin - inicio).total_seconds() * 1000.0
+    if not ejec_paso.duracion_ms:
+        ejec_paso.duracion_ms = round((fin - inicio).total_seconds() * 1000.0, 2)
     ejec_paso.fecha = fin
     db.commit()
     db.refresh(ejec_paso)
@@ -889,6 +1098,10 @@ def _ejecutar_paso_sql(
             if user and dbname
             else f"postgresql+psycopg2://postgres:P$assword@127.0.0.1:5432/testing_tool"
         )
+        sql_explain_enabled = str(parametros_json.get("sql_explain_analyze", False)).lower() in ("true", "1", "yes", "si")
+        explain_summary = None
+        rows_list = []
+
         engine = create_engine(db_url)
         with engine.connect() as conn:
             resultado = conn.execute(text(query))
@@ -905,10 +1118,82 @@ def _ejecutar_paso_sql(
                     "rowcount": resultado.rowcount
                 }
 
+            # Asistente EXPLAIN ANALYZE (PostgreSQL) para consultas de lectura (SELECT / WITH)
+            q_clean = query.strip().rstrip(";").strip()
+            if sql_explain_enabled and re.match(r"^(SELECT|WITH)\b", q_clean, re.IGNORECASE):
+                try:
+                    exp_res = conn.execute(text(f"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {q_clean}"))
+                    raw_plan = exp_res.scalar()
+                    if isinstance(raw_plan, str):
+                        raw_plan = json.loads(raw_plan)
+                    if isinstance(raw_plan, list) and len(raw_plan) > 0:
+                        root_obj = raw_plan[0]
+                        seq_tables: list[str] = []
+                        index_used: list[str] = []
+                        total_hit = 0
+                        total_read = 0
+
+                        def _walk_plan(node: dict):
+                            nonlocal total_hit, total_read
+                            if not isinstance(node, dict):
+                                return
+                            ntype = node.get("Node Type", "")
+                            rel = node.get("Relation Name")
+                            idx_name = node.get("Index Name")
+                            if ntype == "Seq Scan" and rel and rel not in seq_tables:
+                                seq_tables.append(rel)
+                            if idx_name and idx_name not in index_used:
+                                index_used.append(idx_name)
+                            total_hit += int(node.get("Shared Hit Blocks") or 0)
+                            total_read += int(node.get("Shared Read Blocks") or 0)
+                            for child in node.get("Plans") or []:
+                                _walk_plan(child)
+
+                        plan_root = root_obj.get("Plan") or {}
+                        _walk_plan(plan_root)
+                        exec_ms = round(float(root_obj.get("Execution Time") or 0.0), 3)
+                        plan_ms = round(float(root_obj.get("Planning Time") or 0.0), 3)
+                        has_seq = len(seq_tables) > 0
+                        diag = (
+                            f"ALERTA: Sequential Scan detectado en tabla(s): {', '.join(seq_tables)}"
+                            if has_seq
+                            else (
+                                f"OK: Consulta respaldada por índice(s): {', '.join(index_used)}"
+                                if index_used
+                                else "OK: Sin Sequential Scan detectado"
+                            )
+                        )
+                        explain_summary = {
+                            "execution_time_ms": exec_ms,
+                            "planning_time_ms": plan_ms,
+                            "has_seq_scan": has_seq,
+                            "seq_scan_tables": seq_tables,
+                            "index_scans": index_used,
+                            "actual_rows": plan_root.get("Actual Rows"),
+                            "shared_hit_blocks": total_hit,
+                            "shared_read_blocks": total_read,
+                            "diagnostico": diag,
+                        }
+                        response_data["explain_analyze"] = explain_summary
+                        ctx["sql_execution_time_ms"] = str(exec_ms)
+                        ctx["sql_has_seq_scan"] = str(has_seq).lower()
+                except Exception as exp_ex:
+                    response_data["explain_analyze"] = {
+                        "error": f"No se pudo ejecutar EXPLAIN ANALYZE: {str(exp_ex)}"
+                    }
+
+        ejec_paso.duracion_ms = (
+            explain_summary["execution_time_ms"]
+            if explain_summary and "execution_time_ms" in explain_summary
+            else round((datetime.now() - inicio).total_seconds() * 1000.0, 2)
+        )
+        ctx["response_time_ms"] = str(ejec_paso.duracion_ms)
+
         ejec_paso.request_json = {
             "sql": query,
             "host": host,
-            "db": dbname
+            "db": dbname,
+            "explain_analyze": sql_explain_enabled,
         }
         ejec_paso.response_json = response_data
         ejec_paso.valor_obtenido = json.dumps(
@@ -951,7 +1236,8 @@ def _ejecutar_paso_sql(
             engine.dispose()
 
     fin = datetime.now()
-    ejec_paso.duracion_ms = (fin - inicio).total_seconds() * 1000.0
+    if not ejec_paso.duracion_ms:
+        ejec_paso.duracion_ms = round((fin - inicio).total_seconds() * 1000.0, 2)
     ejec_paso.fecha = fin
     db.commit()
     db.refresh(ejec_paso)
@@ -1054,7 +1340,309 @@ def _ejecutar_paso_script(
         _notificar_error_tecnico_fallback(db, ejecucion, paso, err_msg)
 
     fin = datetime.now()
-    ejec_paso.duracion_ms = (fin - inicio).total_seconds() * 1000.0
+    if not ejec_paso.duracion_ms:
+        ejec_paso.duracion_ms = round((fin - inicio).total_seconds() * 1000.0, 2)
+    ejec_paso.fecha = fin
+    db.commit()
+    db.refresh(ejec_paso)
+
+
+def _ejecutar_paso_ui_playwright(
+    db: Session,
+    ejecucion: Ejecucion,
+    ejec_paso: EjecucionPaso,
+    paso: Paso,
+    contexto: Optional[dict] = None
+) -> None:
+    """
+    Etapa 2: Automatización de UI real con Playwright (Chromium headless).
+    Simula escritura lenta/rápida (debounce), cuenta peticiones XHR/Fetch reales,
+    valida consistencia del DOM final y adjunta captura de pantalla automática.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
+    import math
+    import time
+    import uuid
+    from models.ejecucion_paso_evidencia import EjecucionPasoEvidencia
+
+    ctx = contexto if contexto is not None else {}
+    parametros_snapshot, asserts_snapshot = _generar_snapshots_para_paso(paso)
+    ejec_paso.parametros_snapshot = parametros_snapshot
+    ejec_paso.asserts_snapshot = asserts_snapshot
+    inicio = datetime.now()
+
+    parametros_json = paso.parametros_json or {}
+    if isinstance(parametros_json, str):
+        try:
+            parametros_json = json.loads(parametros_json)
+        except Exception:
+            parametros_json = {}
+    if not isinstance(parametros_json, dict):
+        parametros_json = {}
+
+    raw_url = parametros_json.get("ui_url") or getattr(paso, "url", None) or ctx.get("base_url") or ""
+    ui_url = (reemplazar_variables(str(raw_url), ctx) or "").strip()
+    network_filter = (reemplazar_variables(str(parametros_json.get("ui_network_filter") or ""), ctx) or "").strip()
+    try:
+        timeout_ms = max(2000, min(60000, int(parametros_json.get("ui_timeout_ms") or 15000)))
+    except Exception:
+        timeout_ms = 15000
+    capturar_pantalla = str(parametros_json.get("ui_capturar_pantalla", True)).lower() not in ("false", "0", "no")
+    raw_acciones = parametros_json.get("ui_acciones") or []
+    if not isinstance(raw_acciones, list):
+        raw_acciones = []
+
+    acciones_resueltas = []
+    for act in raw_acciones:
+        if not isinstance(act, dict):
+            continue
+        acciones_resueltas.append({
+            "tipo": str(act.get("tipo") or "").strip().lower(),
+            "selector": reemplazar_variables(str(act.get("selector") or ""), ctx) or "",
+            "valor": reemplazar_variables(str(act.get("valor") or ""), ctx) or "",
+            "delay_ms": int(act.get("delay_ms") or 0),
+        })
+
+    ejec_paso.request_json = {
+        "naturaleza": "ui_playwright",
+        "url": ui_url,
+        "network_filter": network_filter,
+        "timeout_ms": timeout_ms,
+        "acciones": acciones_resueltas,
+    }
+
+    if not ui_url and not any(a["tipo"] == "goto" and a["valor"] for a in acciones_resueltas):
+        err_msg = "Error UI Playwright: Debe indicar una URL inicial o una acción 'goto'."
+        ejec_paso.tipo_resultado = "error_tecnico"
+        ejec_paso.valor_obtenido = err_msg
+        ejec_paso.errores_json = [err_msg]
+        ejec_paso.response_json = {"status": "error", "error": err_msg}
+        ejec_paso.fecha = datetime.now()
+        db.commit()
+        return
+
+    def _run_playwright_sync() -> dict:
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            raise RuntimeError(
+                "Playwright no está instalado en el entorno Python del backend. "
+                "Ejecute: pip install playwright && playwright install chromium"
+            )
+
+        network_records: list[dict] = []
+        req_timings: dict[int, float] = {}
+        console_errors: list[str] = []
+        screenshot_bytes: Optional[bytes] = None
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            b_ctx = browser.new_context(
+                viewport={"width": 1366, "height": 820},
+                ignore_https_errors=True,
+            )
+            page = b_ctx.new_page()
+            page.set_default_timeout(timeout_ms)
+
+            def _matches_filter(req) -> bool:
+                if req.resource_type not in ("xhr", "fetch"):
+                    return False
+                if network_filter:
+                    return network_filter.lower() in req.url.lower()
+                return True
+
+            def _on_request(req):
+                if _matches_filter(req):
+                    req_timings[id(req)] = time.perf_counter()
+
+            def _on_response(res):
+                req = res.request
+                if _matches_filter(req):
+                    t0 = req_timings.pop(id(req), None)
+                    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2) if t0 else 0.0
+                    network_records.append({
+                        "method": req.method,
+                        "url": req.url,
+                        "status": res.status,
+                        "ms": elapsed_ms,
+                    })
+
+            def _on_request_failed(req):
+                if _matches_filter(req):
+                    t0 = req_timings.pop(id(req), None)
+                    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2) if t0 else 0.0
+                    network_records.append({
+                        "method": req.method,
+                        "url": req.url,
+                        "status": 0,
+                        "ms": elapsed_ms,
+                        "error": str(req.failure or "failed"),
+                    })
+
+            def _on_console(msg):
+                if msg.type == "error":
+                    console_errors.append(msg.text[:300])
+
+            page.on("request", _on_request)
+            page.on("response", _on_response)
+            page.on("requestfailed", _on_request_failed)
+            page.on("console", _on_console)
+
+            if ui_url:
+                page.goto(ui_url, wait_until="domcontentloaded", timeout=timeout_ms)
+
+            acciones_ok = 0
+            for act in acciones_resueltas:
+                atipo = act["tipo"]
+                sel = act["selector"]
+                val = act["valor"]
+                delay = max(0, min(2000, int(act.get("delay_ms") or 0)))
+
+                if atipo == "goto" and val:
+                    page.goto(val, wait_until="domcontentloaded", timeout=timeout_ms)
+                elif atipo == "fill" and sel:
+                    page.locator(sel).first.fill(val)
+                elif atipo == "type" and sel:
+                    loc = page.locator(sel).first
+                    loc.click()
+                    loc.press_sequentially(val, delay=delay)
+                elif atipo == "clear" and sel:
+                    page.locator(sel).first.fill("")
+                elif atipo == "click" and sel:
+                    page.locator(sel).first.click()
+                elif atipo == "press" and sel:
+                    page.locator(sel).first.press(val or "Enter")
+                elif atipo == "wait_ms":
+                    ms_wait = max(50, min(15000, int(val or 500)))
+                    page.wait_for_timeout(ms_wait)
+                elif atipo == "wait_selector" and sel:
+                    page.locator(sel).first.wait_for(state="visible", timeout=timeout_ms)
+                elif atipo == "reset_network_counter":
+                    network_records.clear()
+                    req_timings.clear()
+                elif atipo == "assert_text" and sel:
+                    txt = page.locator(sel).first.inner_text()
+                    if val and val.lower() not in txt.lower():
+                        raise AssertionError(
+                            f"Texto esperado '{val}' no encontrado en selector '{sel}'. Obtenido: '{txt[:200]}'"
+                        )
+                acciones_ok += 1
+
+            page.wait_for_timeout(300)
+            final_url = page.url
+            page_title = page.title()
+            try:
+                dom_text = page.locator("body").inner_text()[:4000]
+            except Exception:
+                dom_text = ""
+
+            if capturar_pantalla:
+                try:
+                    screenshot_bytes = page.screenshot(full_page=False)
+                except Exception:
+                    screenshot_bytes = None
+
+            b_ctx.close()
+            browser.close()
+
+        latencies = sorted([r["ms"] for r in network_records if r.get("ms") is not None])
+        net_errors = sum(1 for r in network_records if (r.get("status") or 0) == 0 or (r.get("status") or 0) >= 400)
+
+        def _pct(vals: list[float], p: float) -> float:
+            if not vals:
+                return 0.0
+            idx = max(0, min(len(vals) - 1, math.ceil((p / 100.0) * len(vals)) - 1))
+            return round(vals[idx], 2)
+
+        avg_ms = round(sum(latencies) / len(latencies), 2) if latencies else 0.0
+        max_ms = round(latencies[-1], 2) if latencies else 0.0
+        p95_ms = _pct(latencies, 95)
+
+        return {
+            "final_url": final_url,
+            "page_title": page_title,
+            "dom_text": dom_text,
+            "screenshot_bytes": screenshot_bytes,
+            "ui_metrics": {
+                "acciones_ejecutadas": acciones_ok,
+                "network_requests_count": len(network_records),
+                "network_filter": network_filter or "(todas XHR/Fetch)",
+                "network_avg_ms": avg_ms,
+                "network_p95_ms": p95_ms,
+                "network_max_ms": max_ms,
+                "network_errors": net_errors,
+                "console_errors": console_errors[:10],
+                "requests_detalle": network_records[:30],
+            },
+        }
+
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pw_result = pool.submit(_run_playwright_sync).result()
+
+        evidencia_url = None
+        if pw_result.get("screenshot_bytes"):
+            uploads_dir = Path(__file__).resolve().parent.parent / "uploads" / "evidencias"
+            uploads_dir.mkdir(parents=True, exist_ok=True)
+            fname = f"playwright_ej{ejecucion.id}_p{paso.id}_{uuid.uuid4().hex[:8]}.png"
+            fpath = uploads_dir / fname
+            fpath.write_bytes(pw_result["screenshot_bytes"])
+            evidencia_url = f"/uploads/evidencias/{fname}"
+            ev = EjecucionPasoEvidencia(
+                ejecucion_paso_id=ejec_paso.id,
+                archivo_url=evidencia_url,
+                nombre_archivo=fname,
+                tipo_mime="image/png",
+                tamano_bytes=len(pw_result["screenshot_bytes"]),
+                descripcion="Captura automática Playwright (UI Headless)",
+            )
+            db.add(ev)
+
+        ui_metrics = pw_result["ui_metrics"]
+        dom_text = pw_result["dom_text"]
+        ejec_paso.duracion_ms = round((datetime.now() - inicio).total_seconds() * 1000.0, 2)
+
+        response_payload = {
+            "status_code": 200,
+            "final_url": pw_result["final_url"],
+            "page_title": pw_result["page_title"],
+            "ui_metrics": ui_metrics,
+            "body": dom_text,
+            "evidencia_archivo": evidencia_url,
+        }
+        ejec_paso.response_json = response_payload
+        ejec_paso.valor_obtenido = dom_text or f"UI OK ({ui_metrics['network_requests_count']} reqs)"
+        ejec_paso.tipo_resultado = "ok"
+
+        ctx["ui_network_requests"] = str(ui_metrics["network_requests_count"])
+        ctx["ui_network_avg_ms"] = str(ui_metrics["network_avg_ms"])
+        ctx["ui_network_p95_ms"] = str(ui_metrics["network_p95_ms"])
+        ctx["ui_final_url"] = pw_result["final_url"]
+        ctx["response_time_ms"] = str(ui_metrics["network_avg_ms"] or ejec_paso.duracion_ms)
+
+        _evaluar_asserts(ejec_paso, paso, ctx, db=db)
+    except AssertionError as a_ex:
+        err_msg = f"Fallo de validación UI Playwright: {str(a_ex)}"
+        ejec_paso.tipo_resultado = "fallo_assert"
+        ejec_paso.valor_obtenido = err_msg
+        err_list: List[str] = list(getattr(ejec_paso, "errores_json", None) or [])
+        err_list.append(err_msg)
+        ejec_paso.errores_json = err_list
+        ejec_paso.response_json = {"status": "fail", "error": err_msg}
+    except Exception as ex:
+        err_msg = f"Error UI Playwright: {str(ex)}"
+        ejec_paso.tipo_resultado = "error_tecnico"
+        ejec_paso.valor_obtenido = err_msg
+        err_list: List[str] = list(getattr(ejec_paso, "errores_json", None) or [])
+        err_list.append(err_msg)
+        ejec_paso.errores_json = err_list
+        ejec_paso.response_json = {"status": "error", "error": err_msg}
+        _notificar_error_tecnico_fallback(db, ejecucion, paso, err_msg)
+
+    fin = datetime.now()
+    if not ejec_paso.duracion_ms:
+        ejec_paso.duracion_ms = round((fin - inicio).total_seconds() * 1000.0, 2)
     ejec_paso.fecha = fin
     db.commit()
     db.refresh(ejec_paso)
@@ -1255,6 +1843,14 @@ def ejecutar_ejecucion(
 
     contexto = dict(ejecucion.contexto or {})
 
+    # Etapa 3: Capturar muestra inicial de telemetría (CPU / RAM / PostgreSQL)
+    from services.telemetria_service import (
+        capturar_muestra_sistema,
+        consolidar_telemetria,
+        calcular_resumen_rendimiento_ejecucion,
+    )
+    muestra_tel_inicio = capturar_muestra_sistema(db)
+
     pasos_db: List[Paso] = (
         db.query(Paso)
         .filter(Paso.caso_id == ejecucion.caso_id)
@@ -1355,6 +1951,14 @@ def ejecutar_ejecucion(
                 paso,
                 contexto
             )
+        elif naturaleza == "ui_playwright":
+            _ejecutar_paso_ui_playwright(
+                db,
+                ejecucion,
+                ejec_paso,
+                paso,
+                contexto
+            )
         elif naturaleza == "manual":
             # El paso manual queda pendiente.
             break
@@ -1373,6 +1977,20 @@ def ejecutar_ejecucion(
             "manual_error"
         ):
             break
+
+    # Etapa 3: Consolidar telemetría final y resumen de rendimiento multi-escenario
+    muestra_tel_fin = capturar_muestra_sistema(db)
+    contexto["telemetria"] = consolidar_telemetria(muestra_tel_inicio, muestra_tel_fin)
+    pasos_ej_actuales = (
+        db.query(EjecucionPaso)
+        .filter(EjecucionPaso.ejecucion_id == ejecucion.id)
+        .all()
+    )
+    contexto["resumen_rendimiento"] = calcular_resumen_rendimiento_ejecucion(
+        ejecucion,
+        pasos_ej_actuales,
+        contexto=contexto,
+    )
 
     ejecucion.contexto = dict(contexto)
     flag_modified(ejecucion, "contexto")
@@ -1402,6 +2020,14 @@ def ejecutar_siguiente_paso(
         db.commit()
 
     contexto = dict(ejecucion.contexto or {})
+
+    # Etapa 3: Capturar muestra inicial de telemetría (CPU / RAM / PostgreSQL)
+    from services.telemetria_service import (
+        capturar_muestra_sistema,
+        consolidar_telemetria,
+        calcular_resumen_rendimiento_ejecucion,
+    )
+    muestra_tel_inicio = capturar_muestra_sistema(db)
 
     siguiente_paso = _get_siguiente_paso_pendiente(
         db,
@@ -1455,6 +2081,14 @@ def ejecutar_siguiente_paso(
             paso,
             contexto
         )
+    elif naturaleza == "ui_playwright":
+        _ejecutar_paso_ui_playwright(
+            db,
+            ejecucion,
+            ejec_paso,
+            paso,
+            contexto
+        )
     elif naturaleza == "manual":
         pass
     else:
@@ -1463,6 +2097,20 @@ def ejecutar_siguiente_paso(
             naturaleza,
             paso.id
         )
+
+    # Etapa 3: Consolidar telemetría final y resumen de rendimiento multi-escenario
+    muestra_tel_fin = capturar_muestra_sistema(db)
+    contexto["telemetria"] = consolidar_telemetria(muestra_tel_inicio, muestra_tel_fin)
+    pasos_ej_actuales = (
+        db.query(EjecucionPaso)
+        .filter(EjecucionPaso.ejecucion_id == ejecucion.id)
+        .all()
+    )
+    contexto["resumen_rendimiento"] = calcular_resumen_rendimiento_ejecucion(
+        ejecucion,
+        pasos_ej_actuales,
+        contexto=contexto,
+    )
 
     ejecucion.contexto = dict(contexto)
     flag_modified(ejecucion, "contexto")

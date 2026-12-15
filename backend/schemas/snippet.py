@@ -33,3 +33,28 @@ class SnippetResponse(SnippetBase):
 
     class Config:
         from_attributes = True
+
+
+class SnippetCategoriaBase(BaseModel):
+    nombre: str
+    descripcion: Optional[str] = None
+    activo: bool = True
+
+
+class SnippetCategoriaCreate(SnippetCategoriaBase):
+    pass
+
+
+class SnippetCategoriaUpdate(BaseModel):
+    nombre: Optional[str] = None
+    descripcion: Optional[str] = None
+    activo: Optional[bool] = None
+
+
+class SnippetCategoriaResponse(SnippetCategoriaBase):
+    id: int
+    fecha_creacion: datetime
+    cantidad_snippets: int = 0
+
+    class Config:
+        from_attributes = True

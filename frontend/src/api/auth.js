@@ -38,3 +38,13 @@ export const resetPasswordRequest = async (token, password) => {
 
   return response.data;
 };
+
+// 3) Cambiar contraseña estando autenticado (desde tarjeta de perfil)
+export const changePasswordRequest = async (current_password, new_password) => {
+  const response = await axiosClient.post("/auth/change-password", {
+    current_password,
+    new_password,
+  });
+
+  return response.data;
+};
