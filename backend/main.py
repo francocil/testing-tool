@@ -1,8 +1,8 @@
 import os
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, Response
 from api.v1.api_v1 import main_router as api_router
-from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 from core.audit_middleware import AuditoriaMiddleware
@@ -37,6 +37,7 @@ async def startup_event():
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE paso ADD COLUMN IF NOT EXISTS url VARCHAR(500);"))
             conn.execute(text("ALTER TABLE paso ADD COLUMN IF NOT EXISTS detalle_adicional TEXT;"))
+            conn.execute(text("ALTER TABLE ejecucion_paso_evidencia ADD COLUMN IF NOT EXISTS contenido_bytes BYTEA;"))
             conn.execute(text("""
                 CREATE TABLE IF NOT EXISTS usuario_caso (
                     id SERIAL PRIMARY KEY,
@@ -63,7 +64,58 @@ app.include_router(api_router)
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 (UPLOADS_DIR / "evidencias").mkdir(parents=True, exist_ok=True)
 
-app.mount("/uploads", StaticFiles(directory=str(UPLOADS_DIR)), name="uploads")
+@app.get("/uploads/{file_path:path}", include_in_schema=False)
+def serve_upload_with_db_fallback(file_path: str):
+    """
+    Sirve archivos de /uploads/ desde disco local; si no existen en este servidor/contenedor,
+    recupera los bytes desde PostgreSQL (ejecucion_paso_evidencia.contenido_bytes) y los cachea en disco.
+    """
+    import mimetypes
+    norm_rel = file_path.replace("\\", "/").lstrip("/")
+    target = (UPLOADS_DIR / norm_rel).resolve()
+
+    # Protección contra path traversal
+    if not str(target).startswith(str(UPLOADS_DIR)):
+        raise HTTPException(status_code=403, detail="Ruta no permitida")
+
+    if target.is_file():
+        return FileResponse(str(target))
+
+    # Fallback a PostgreSQL BYTEA
+    try:
+        from db.session import SessionLocal
+        from sqlalchemy import text as sa_text
+        db = SessionLocal()
+        try:
+            candidates = [f"uploads/{norm_rel}", norm_rel]
+            row = db.execute(
+                sa_text(
+                    "SELECT contenido_bytes, mime_type FROM ejecucion_paso_evidencia "
+                    "WHERE archivo_path = :p1 OR archivo_path = :p2 "
+                    "ORDER BY id DESC LIMIT 1"
+                ),
+                {"p1": candidates[0], "p2": candidates[1]},
+            ).fetchone()
+        finally:
+            db.close()
+
+        if row and row[0]:
+            data = bytes(row[0])
+            mime = row[1] or mimetypes.guess_type(norm_rel)[0] or "application/octet-stream"
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            except Exception:
+                pass
+            return Response(
+                content=data,
+                media_type=mime,
+                headers={"Cache-Control": "public, max-age=86400"},
+            )
+    except Exception as exc:
+        print(f"[UPLOADS FALLBACK] Error recuperando '{norm_rel}' desde BD: {exc}")
+
+    raise HTTPException(status_code=404, detail="Archivo no encontrado")
 
 # Middleware de auditoría
 app.add_middleware(AuditoriaMiddleware)

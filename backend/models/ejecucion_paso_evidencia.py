@@ -1,8 +1,8 @@
 from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import DateTime, ForeignKey, Integer, LargeBinary, String, Text, func
+from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
 from db.base import Base
 
 
@@ -57,6 +57,13 @@ class EjecucionPasoEvidencia(Base):
     tamano_bytes: Mapped[int | None] = mapped_column(
         Integer,
         nullable=True
+    )
+
+    contenido_bytes: Mapped[bytes | None] = deferred(
+        mapped_column(
+            LargeBinary,
+            nullable=True
+        )
     )
 
     fecha_creacion: Mapped[datetime] = mapped_column(

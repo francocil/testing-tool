@@ -1627,6 +1627,7 @@ def _ejecutar_paso_ui_playwright(
                 nombre_original=fname,
                 mime_type="image/png",
                 tamano_bytes=tamano_bytes,
+                contenido_bytes=pw_result["screenshot_bytes"],
             )
             db.add(ev)
 

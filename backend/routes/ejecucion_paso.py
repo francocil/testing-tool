@@ -340,6 +340,7 @@ async def subir_evidencia_paso(
         nombre_original=clean_filename,
         mime_type=validated_mime,
         tamano_bytes=tamano_bytes,
+        contenido_bytes=file_content,
         usuario_id=current_user.id,
     )
 

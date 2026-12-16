@@ -591,11 +591,24 @@ def _crear_elementos_evidencias_nuevas(
             )
 
         if es_imagen:
-            if not evidence_storage.exists(
-                archivo_path
-            ):
+            image_bytes = None
+            if evidence_storage.exists(archivo_path):
+                try:
+                    image_bytes = evidence_storage.read_evidence(archivo_path)
+                except Exception:
+                    image_bytes = None
+
+            if not image_bytes:
+                try:
+                    db_bytes = getattr(evidencia, "contenido_bytes", None)
+                    if db_bytes:
+                        image_bytes = bytes(db_bytes)
+                except Exception:
+                    image_bytes = None
+
+            if not image_bytes:
                 logger.warning(
-                    "No se encontró la imagen de evidencia: %s",
+                    "No se encontró la imagen de evidencia (disco ni BD): %s",
                     archivo_path,
                 )
 
@@ -609,12 +622,6 @@ def _crear_elementos_evidencias_nuevas(
                 continue
 
             try:
-                image_bytes = (
-                    evidence_storage.read_evidence(
-                        archivo_path
-                    )
-                )
-
                 reportlab_image = (
                     _crear_imagen_flowable(
                         image_bytes,
