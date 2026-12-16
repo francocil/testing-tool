@@ -794,8 +794,8 @@ def _ejecutar_paso_automatico_real(
             else:
                 request_kwargs["content"] = str(payload_data)
 
-        raw_iters = parametros_json.get("benchmark_iteraciones") or 1
-        raw_conc = parametros_json.get("benchmark_concurrencia") or 1
+        raw_iters = (pj.get("benchmark_iteraciones") if isinstance(pj, dict) else 1) or 1
+        raw_conc = (pj.get("benchmark_concurrencia") if isinstance(pj, dict) else 1) or 1
         try:
             bench_iters = max(1, min(200, int(raw_iters)))
         except Exception:
