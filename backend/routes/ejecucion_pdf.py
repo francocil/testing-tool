@@ -532,7 +532,7 @@ def _crear_elementos_evidencias_nuevas(
     ):
         cell_elements.append(
             Paragraph(
-                formatear_comentario_operador(observation),
+                formatear_comentario_operador(limitar_texto(observation, 500)),
                 table_cell_style,
             )
         )

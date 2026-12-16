@@ -108,17 +108,27 @@ def _evaluar_asserts(ejec_paso: EjecucionPaso, paso: Paso, contexto: dict, db: S
                 val_cmp = str(status_code or "").strip()
                 esp_str = str(esperado or "").strip()
                 if op == "equals":
-                    pass_assert = val_cmp == esp_str
+                    if esp_str.lower() in ("true", "false"):
+                        pass_assert = val_cmp.lower() == esp_str.lower()
+                    else:
+                        pass_assert = val_cmp == esp_str
                 elif op == "not_equals":
-                    pass_assert = val_cmp != esp_str
+                    if esp_str.lower() in ("true", "false"):
+                        pass_assert = val_cmp.lower() != esp_str.lower()
+                    else:
+                        pass_assert = val_cmp != esp_str
                 elif op == "contains":
                     pass_assert = esp_str in val_cmp
                 elif op == "not_contains":
                     pass_assert = esp_str not in val_cmp
                 elif op in ("gt", "greater_than"):
                     pass_assert = float(val_cmp) > float(esp_str)
+                elif op in ("gte", "greater_than_or_equal"):
+                    pass_assert = float(val_cmp) >= float(esp_str)
                 elif op in ("lt", "less_than"):
                     pass_assert = float(val_cmp) < float(esp_str)
+                elif op in ("lte", "less_than_or_equal"):
+                    pass_assert = float(val_cmp) <= float(esp_str)
                 else:
                     pass_assert = val_cmp == esp_str
             elif tipo in ("jsonpath", "sql_equals"):
@@ -163,17 +173,27 @@ def _evaluar_asserts(ejec_paso: EjecucionPaso, paso: Paso, contexto: dict, db: S
                 esp_str = str(esperado or "").strip()
 
                 if op == "equals":
-                    pass_assert = val_cmp == esp_str
+                    if esp_str.lower() in ("true", "false"):
+                        pass_assert = val_cmp.lower() == esp_str.lower()
+                    else:
+                        pass_assert = val_cmp == esp_str
                 elif op == "not_equals":
-                    pass_assert = val_cmp != esp_str
+                    if esp_str.lower() in ("true", "false"):
+                        pass_assert = val_cmp.lower() != esp_str.lower()
+                    else:
+                        pass_assert = val_cmp != esp_str
                 elif op == "contains":
                     pass_assert = esp_str in val_cmp
                 elif op == "not_contains":
                     pass_assert = esp_str not in val_cmp
                 elif op in ("gt", "greater_than"):
                     pass_assert = float(val_cmp) > float(esp_str)
+                elif op in ("gte", "greater_than_or_equal"):
+                    pass_assert = float(val_cmp) >= float(esp_str)
                 elif op in ("lt", "less_than"):
                     pass_assert = float(val_cmp) < float(esp_str)
+                elif op in ("lte", "less_than_or_equal"):
+                    pass_assert = float(val_cmp) <= float(esp_str)
                 elif op == "matches_regex":
                     pass_assert = bool(re.search(esp_str, val_cmp))
                 elif op == "len_gt":
@@ -1614,7 +1634,10 @@ def _ejecutar_paso_ui_playwright(
             "evidencia_archivo": evidencia_url,
         }
         ejec_paso.response_json = response_payload
-        ejec_paso.valor_obtenido = dom_text or f"UI OK ({ui_metrics['network_requests_count']} reqs)"
+        ejec_paso.valor_obtenido = (
+            f"UI Playwright OK ({ui_metrics['network_requests_count']} reqs, "
+            f"avg {ui_metrics['network_avg_ms']} ms, p95 {ui_metrics['network_p95_ms']} ms)"
+        )
         ejec_paso.tipo_resultado = "ok"
 
         ctx["ui_network_requests"] = str(ui_metrics["network_requests_count"])
