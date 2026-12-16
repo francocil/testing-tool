@@ -68,7 +68,7 @@ def _evaluar_asserts(ejec_paso: EjecucionPaso, paso: Paso, contexto: dict, db: S
     if not isinstance(res_json, dict):
         res_json = {}
     status_code = res_json.get("status_code")
-    body_text = str(ejec_paso.valor_obtenido or res_json.get("body") or "")
+    body_text = str(res_json.get("body") or ejec_paso.valor_obtenido or "")
     headers = res_json.get("headers") or {}
     parsed_json = res_json.get("json") if "json" in res_json else res_json
     todo_ok = True
