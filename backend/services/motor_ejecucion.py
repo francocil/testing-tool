@@ -1135,7 +1135,9 @@ def _ejecutar_paso_sql(
             if resultado.returns_rows:
                 rows = resultado.fetchall()
                 keys = resultado.keys()
-                rows_list = [dict(zip(keys, row)) for row in rows]
+                rows_list = json.loads(
+                    json.dumps([dict(zip(keys, row)) for row in rows], default=str)
+                )
                 response_data = {
                     "rows": rows_list,
                     "count": len(rows_list)
