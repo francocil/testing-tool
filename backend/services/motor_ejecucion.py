@@ -1113,11 +1113,18 @@ def _ejecutar_paso_sql(
 
     engine = None
     try:
-        db_url = (
-            f"postgresql+psycopg2://{user}:{password}@{host}:{port}/{dbname}"
-            if user and dbname
-            else f"postgresql+psycopg2://postgres:P$assword@127.0.0.1:5432/testing_tool"
-        )
+        from sqlalchemy.engine import URL as SA_URL
+        if user and dbname:
+            db_url = SA_URL.create(
+                "postgresql+psycopg2",
+                username=str(user).strip(),
+                password=str(password),
+                host=str(host).strip(),
+                port=int(str(port).strip() or 5432),
+                database=str(dbname).strip(),
+            )
+        else:
+            db_url = f"postgresql+psycopg2://postgres:P$assword@127.0.0.1:5432/testing_tool"
         sql_explain_enabled = str(parametros_json.get("sql_explain_analyze", False)).lower() in ("true", "1", "yes", "si")
         explain_summary = None
         rows_list = []
