@@ -1,3 +1,4 @@
+import html
 import logging
 import httpx
 import json
@@ -99,10 +100,21 @@ def despachar_incidencia_assert(
         logger.info("[NOTIF] TELEGRAM_NOTIFICATIONS_ENABLED=false. Envío de alerta omitido.")
         return {"despachado": False, "motivo": "Notificaciones de Telegram desactivadas por parámetro global"}
 
-    chat_id, resp_nombre = resolver_destinatario_telegram(db, assert_item=assert_item, caso_id=caso_id)
-    if not chat_id:
-        logger.info("[NOTIF] Sin destinatario de Telegram configurado en Assert, Caso o Parámetro Global. Se omite envío.")
-        return {"despachado": False, "motivo": "Sin destinatario configurado"}
+    # Opt-in estricto por Assert: si el assert no tiene destinatario cargado, NO se envía notificación
+    raw_tel = _get_val(assert_item, "responsable_telefono")
+    if not raw_tel or not str(raw_tel).strip():
+        logger.info("[NOTIF] Assert sin destinatario de Telegram configurado. Se omite envío.")
+        return {"despachado": False, "motivo": "Assert sin destinatario configurado"}
+
+    chat_ids = []
+    for part in str(raw_tel).replace(";", ",").split(","):
+        cid = part.strip()
+        if cid and cid not in chat_ids:
+            chat_ids.append(cid)
+    if not chat_ids:
+        return {"despachado": False, "motivo": "Assert sin destinatario válido"}
+
+    resp_nombre = _get_val(assert_item, "responsable_nombre") or "Responsable del Assert"
 
     gateway_url = _obtener_parametro_global(db, "SMS_GATEWAY_URL", DEFAULT_TELEGRAM_BOT_URL)
     if not gateway_url or "sms.local" in gateway_url or "gateway.sms" in gateway_url:
@@ -113,35 +125,44 @@ def despachar_incidencia_assert(
 
     fecha_fmt = datetime.now().strftime("%d-%m-%Y %H:%M:%S")
     esperado_val = _get_val(assert_item, "valor_esperado", "N/A")
-    obtenido_val = _get_val(assert_item, "obtenido", "N/A")
+    obtenido_val = (
+        response_info
+        if response_info is not None and str(response_info) != ""
+        else _get_val(assert_item, "obtenido", "N/A")
+    )
     msg_err = _get_val(assert_item, "mensaje_error") or "Fallo en validación de aserción"
 
     texto_notif = (
-        f"🚨 *ALERTA DE PRUEBA FALLIDA*\n\n"
-        f"📋 *Caso:* {caso_nom}\n"
-        f"🔹 *Paso:* {paso_nom}\n"
-        f"👤 *Responsable:* {resp_nombre}\n"
-        f"⚠️ *Mensaje:* {msg_err}\n\n"
-        f"🔍 *Esperado:* `{esperado_val}`\n"
-        f"❌ *Obtenido:* `{obtenido_val}`\n"
-        f"📅 *Fecha:* {fecha_fmt}"
+        f"🚨 <b>ALERTA DE PRUEBA FALLIDA</b>\n\n"
+        f"📋 <b>Caso:</b> {html.escape(str(caso_nom))}\n"
+        f"🔹 <b>Paso:</b> {html.escape(str(paso_nom))}\n"
+        f"👤 <b>Responsable:</b> {html.escape(str(resp_nombre))}\n"
+        f"⚠️ <b>Mensaje:</b> {html.escape(str(msg_err))}\n\n"
+        f"🔍 <b>Esperado:</b> <code>{html.escape(str(esperado_val))}</code>\n"
+        f"❌ <b>Obtenido:</b> <code>{html.escape(str(obtenido_val)[:300])}</code>\n"
+        f"📅 <b>Fecha:</b> {fecha_fmt}"
     )
 
-    payload = {
-        "chat_id": chat_id,
-        "text": texto_notif,
-        "parse_mode": "Markdown"
-    }
-
+    enviados = 0
+    errores = []
     try:
         with httpx.Client(timeout=10.0) as client:
-            res = client.post(gateway_url, json=payload)
-            if res.is_success:
-                logger.info(f"[NOTIF SUCCESS] Alerta enviada a {chat_id} ({resp_nombre})")
-                return {"despachado": True, "status": "ok"}
-            else:
-                logger.error(f"[NOTIF ERROR] Telegram respondió {res.status_code}: {res.text}")
-                return {"despachado": False, "error": res.text}
+            for cid in chat_ids:
+                payload = {
+                    "chat_id": cid,
+                    "text": texto_notif,
+                    "parse_mode": "HTML"
+                }
+                res = client.post(gateway_url, json=payload)
+                if res.is_success:
+                    enviados += 1
+                    logger.info(f"[NOTIF SUCCESS] Alerta enviada a {cid} ({resp_nombre})")
+                else:
+                    errores.append(f"{cid}: {res.status_code} {res.text}")
+                    logger.error(f"[NOTIF ERROR] Telegram respondió {res.status_code} para {cid}: {res.text}")
+        if enviados > 0:
+            return {"despachado": True, "status": "ok", "enviados": enviados, "errores": errores}
+        return {"despachado": False, "error": "; ".join(errores)}
     except Exception as ex:
         logger.error(f"[NOTIF EXCEPTION] Falló el envío de la notificación: {ex}")
         return {"despachado": False, "error": str(ex)}
@@ -174,18 +195,18 @@ def despachar_incidencia_error_tecnico(
     fecha_fmt = datetime.now().strftime("%d-%m-%Y %H:%M:%S")
 
     texto_notif = (
-        f"💥 *ALERTA DE ERROR TÉCNICO EN PRUEBA*\n\n"
-        f"📋 *Caso:* {caso_nom}\n"
-        f"🔹 *Paso:* {paso_nom}\n"
-        f"👤 *Afectado/Responsable:* {resp_nombre}\n"
-        f"❌ *Detalle de Error:* `{error_msg}`\n"
-        f"📅 *Fecha:* {fecha_fmt}"
+        f"💥 <b>ALERTA DE ERROR TÉCNICO EN PRUEBA</b>\n\n"
+        f"📋 <b>Caso:</b> {html.escape(str(caso_nom))}\n"
+        f"🔹 <b>Paso:</b> {html.escape(str(paso_nom))}\n"
+        f"👤 <b>Afectado/Responsable:</b> {html.escape(str(resp_nombre))}\n"
+        f"❌ <b>Detalle de Error:</b> <code>{html.escape(str(error_msg)[:500])}</code>\n"
+        f"📅 <b>Fecha:</b> {fecha_fmt}"
     )
 
     payload = {
         "chat_id": chat_id,
         "text": texto_notif,
-        "parse_mode": "Markdown"
+        "parse_mode": "HTML"
     }
 
     try:

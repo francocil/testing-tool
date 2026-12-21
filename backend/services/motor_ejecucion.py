@@ -324,7 +324,8 @@ def _evaluar_asserts(ejec_paso: EjecucionPaso, paso: Paso, contexto: dict, db: S
                         caso_nom=caso_nom,
                         paso_nom=paso_nom,
                         assert_item=a,
-                        response_info=valor_obtenido
+                        response_info=valor_obtenido,
+                        caso_id=getattr(paso, "caso_id", None)
                     )
                 except Exception as n_ex:
                     logger.error(f"Error despachando notificación de assert: {n_ex}")
@@ -1043,6 +1044,7 @@ def _ejecutar_paso_automatico_simulado(
     ejec_paso.asserts_snapshot = asserts_snapshot
     inicio = datetime.now()
     mock_response = {
+        "status_code": 200,
         "status": "ok",
         "simulado": True
     }
@@ -1327,19 +1329,27 @@ def _ejecutar_paso_script(
                     elif e_clean in local_env:
                         ctx[k_clean] = local_env[e_clean]
 
+        safe_res_val = (
+            json.loads(json.dumps(res_val, default=str))
+            if res_val is not None
+            else None
+        )
         resumen_salida = (
             stdout_text.strip()
-            or (json.dumps(res_val, ensure_ascii=False) if res_val is not None else "")
+            or (json.dumps(safe_res_val, ensure_ascii=False) if safe_res_val is not None else "")
             or "Script Python ejecutado exitosamente."
         )
         ejec_paso.valor_obtenido = resumen_salida
-        ejec_paso.response_json = {
+        resp_script = {
             "status_code": 200,
             "status": "ok",
             "stdout": stdout_text,
-            "resultado": res_val,
-            "body": res_val if res_val is not None else stdout_text,
+            "resultado": safe_res_val,
+            "body": safe_res_val if safe_res_val is not None else stdout_text,
         }
+        if isinstance(safe_res_val, (dict, list)):
+            resp_script["json"] = safe_res_val
+        ejec_paso.response_json = resp_script
         ejec_paso.tipo_resultado = "ok"
         _evaluar_asserts(ejec_paso, paso, ctx, db=db)
     except AssertionError as a_ex:
