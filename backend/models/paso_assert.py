@@ -24,8 +24,8 @@ class PasoAssert(Base):
     operador: Mapped[str] = mapped_column(String(50), nullable=False)
     valor_esperado: Mapped[str | None] = mapped_column(Text, nullable=True)
     mensaje_error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    responsable_nombre: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    responsable_telefono: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    responsable_nombre: Mapped[str | None] = mapped_column(Text, nullable=True)
+    responsable_telefono: Mapped[str | None] = mapped_column(Text, nullable=True)
     orden: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
 
     fecha_creacion: Mapped[datetime] = mapped_column(

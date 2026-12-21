@@ -38,6 +38,7 @@ import {
   ListItemText,
   ListItemButton,
   ListItemIcon,
+  Autocomplete,
   useTheme
 } from "@mui/material";
 
@@ -1675,43 +1676,86 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
                     />
                   </Grid>
                   <Grid size={{ xs: 12, sm: 6 }}>
-                    <TextField
-                      select
-                      fullWidth
+                    <Autocomplete
+                      multiple
                       size="small"
-                      label="Responsable de Incidencia"
-                      value={assertForm.responsable_nombre}
-                      onChange={(e) => {
-                        const selName = e.target.value;
-                        const foundU = usuariosLista.find((u) => u.nombre === selName);
+                      options={usuariosLista}
+                      getOptionLabel={(u) =>
+                        `${u.nombre} ${u.telegram_chat_id ? `(Telegram: ${u.telegram_chat_id})` : "(Sin Telegram)"}`
+                      }
+                      isOptionEqualToValue={(opt, val) => opt.id === val.id}
+                      value={usuariosLista.filter((u) => {
+                        const nombres = String(assertForm.responsable_nombre || "")
+                          .split(",")
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+                        const chats = String(assertForm.responsable_telefono || "")
+                          .split(/[,;]/)
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+                        return (
+                          nombres.includes(u.nombre) ||
+                          (u.telegram_chat_id && chats.includes(String(u.telegram_chat_id).trim()))
+                        );
+                      })}
+                      onChange={(_e, nuevosUsuarios) => {
+                        const knownUserChats = new Set(
+                          usuariosLista
+                            .map((u) => String(u.telegram_chat_id || "").trim())
+                            .filter(Boolean)
+                        );
+                        const manualChats = String(assertForm.responsable_telefono || "")
+                          .split(/[,;]/)
+                          .map((s) => s.trim())
+                          .filter((c) => c && !knownUserChats.has(c));
+
+                        const selectedChats = nuevosUsuarios
+                          .map((u) => String(u.telegram_chat_id || "").trim())
+                          .filter(Boolean);
+
+                        const mergedChats = Array.from(new Set([...selectedChats, ...manualChats]));
+                        const mergedNames = nuevosUsuarios.map((u) => u.nombre).join(", ");
+
                         setAssertForm({
                           ...assertForm,
-                          responsable_nombre: selName,
-                          responsable_telefono: foundU?.telegram_chat_id || assertForm.responsable_telefono || ""
+                          responsable_nombre: mergedNames,
+                          responsable_telefono: mergedChats.join(", ")
                         });
                       }}
-                    >
-                      <MenuItem value=""><em>-- Seleccionar Usuario Responsable --</em></MenuItem>
-
-                      {usuariosLista.map((u) => (
-                        <MenuItem key={u.id} value={u.nombre}>
-                          {u.nombre} {u.telegram_chat_id ? `(Telegram: ${u.telegram_chat_id})` : "(Sin Telegram)"}
-                        </MenuItem>
-                      ))}
-                    </TextField>
+                      renderTags={(value, getTagProps) =>
+                        value.map((option, index) => (
+                          <Chip
+                            {...getTagProps({ index })}
+                            key={option.id}
+                            size="small"
+                            label={option.nombre}
+                            color={option.telegram_chat_id ? "primary" : "warning"}
+                            variant="outlined"
+                          />
+                        ))
+                      }
+                      renderInput={(params) => (
+                        <TextField
+                          {...params}
+                          label="Responsables de Incidencia (Telegram)"
+                          placeholder={assertForm.responsable_nombre ? "" : "Elegir uno o más usuarios..."}
+                          helperText="Opcional: si se deja vacío, NO se enviará alerta por Telegram"
+                        />
+                      )}
+                    />
                   </Grid>
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <TextField
                       fullWidth
                       size="small"
-                      label="Teléfono / Chat ID Alerta"
-                      placeholder="ej: 123456789"
+                      label="Teléfono / Chat IDs Alerta (Telegram)"
+                      placeholder="ej: 1691982052, 481985492"
                       value={assertForm.responsable_telefono}
                       onChange={(e) => setAssertForm({ ...assertForm, responsable_telefono: e.target.value })}
                       InputProps={{
                         startAdornment: <PhoneIcon fontSize="small" color="action" sx={{ mr: 1 }} />
                       }}
-                      helperText="Autocompletado desde usuario seleccionado o editable"
+                      helperText="Dejar vacío para NO notificar. Soporta varios Chat IDs separados por coma (,)."
                     />
                   </Grid>
                 </Grid>
@@ -2010,7 +2054,7 @@ export default function StepForm({ open, onClose, onSave, onSubmit, initialData,
                 4. Contacto de Alerta de Incidencias (Telegram)
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                Al seleccionar un <strong>Responsable de Incidencia</strong> y su <strong>Teléfono / Chat ID Alerta</strong>, el motor enviará automáticamente una alerta detallada por Telegram cuando esa validación falle durante una ejecución automática.
+                Podés seleccionar <strong>uno o varios Responsables de Incidencia</strong> (o escribir varios <strong>Chat IDs separados por coma</strong>) para que el bot de Telegram envíe una alerta detallada a todos ellos cuando ese Assert falle. <strong>Si se deja vacío, no se enviará ninguna notificación.</strong>
               </Typography>
             </Box>
           </Stack>

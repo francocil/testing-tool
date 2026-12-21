@@ -38,6 +38,8 @@ async def startup_event():
             conn.execute(text("ALTER TABLE paso ADD COLUMN IF NOT EXISTS url VARCHAR(500);"))
             conn.execute(text("ALTER TABLE paso ADD COLUMN IF NOT EXISTS detalle_adicional TEXT;"))
             conn.execute(text("ALTER TABLE ejecucion_paso_evidencia ADD COLUMN IF NOT EXISTS contenido_bytes BYTEA;"))
+            conn.execute(text("ALTER TABLE paso_assert ALTER COLUMN responsable_nombre TYPE TEXT;"))
+            conn.execute(text("ALTER TABLE paso_assert ALTER COLUMN responsable_telefono TYPE TEXT;"))
             conn.execute(text("""
                 CREATE TABLE IF NOT EXISTS usuario_caso (
                     id SERIAL PRIMARY KEY,
