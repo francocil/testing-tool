@@ -30,6 +30,9 @@ from .usuario_modulo import UsuarioModulo
 from .usuario_caso import UsuarioCaso
 from .snippet import Snippet
 from .snippet_categoria import SnippetCategoria
+from .parametro import Parametro
+from .entorno import Entorno
+from .scheduler_job import SchedulerJob
 
 
 __all__ = [
@@ -65,4 +68,7 @@ __all__ = [
     "UsuarioCaso",
     "Snippet",
     "SnippetCategoria",
+    "Parametro",
+    "Entorno",
+    "SchedulerJob",
 ]

@@ -1037,7 +1037,7 @@ def _construir_bloque_tecnico_desarrollador(
         db_name = (
             (request_json.get("db") if isinstance(request_json, dict) else None)
             or (parametros_json.get("db_name") if isinstance(parametros_json, dict) else None)
-            or "testing_tool"
+            or "testing_tool_db"
         )
         db_user = (parametros_json.get("db_user") if isinstance(parametros_json, dict) else None) or "postgres"
 

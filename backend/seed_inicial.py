@@ -12,7 +12,9 @@ Seed institucional del sistema (VERSIÓN FINAL DEFINITIVA CON SNIPPETS QA)
 import models
 from sqlalchemy.orm import Session
 from sqlalchemy import text
-from db.session import SessionLocal
+from db.session import SessionLocal, engine
+from db.base import Base
+from models.entorno import Entorno
 from models.permiso import Permiso
 from models.rol import Rol
 from models.rol_permiso import RolPermiso
@@ -680,6 +682,8 @@ def reset_sequences_if_empty(db: Session):
 # SEED PRINCIPAL
 # ============================================================
 def run_seed():
+    print("==> Verificando/creando esquema completo de tablas en PostgreSQL...")
+    Base.metadata.create_all(bind=engine)
     db: Session = SessionLocal()
     print("==> Verificando secuencias...")
     reset_sequences_if_empty(db)
@@ -779,6 +783,16 @@ def run_seed():
             rol_id=roles_creados["ADMINISTRADOR"].id
         ))
         db.commit()
+
+    print("==> Verificando perfiles de entorno base...")
+    entornos_base = [
+        {"nombre": "Desarrollo", "base_url": "http://localhost:8000", "descripcion": "Entorno local de desarrollo y pruebas internas", "es_default": True, "variables_json": {"host": "localhost", "port": "8000"}},
+        {"nombre": "Homologación", "base_url": "http://10.6.149.200:8000", "descripcion": "Entorno institucional de homologación / QA", "es_default": False, "variables_json": {"host": "10.6.149.200", "port": "8000"}},
+    ]
+    for e_data in entornos_base:
+        if not db.query(Entorno).filter_by(nombre=e_data["nombre"]).first():
+            db.add(Entorno(**e_data))
+            db.commit()
 
     print("==> SEED INSTITUCIONAL COMPLETO ✔")
     db.close()

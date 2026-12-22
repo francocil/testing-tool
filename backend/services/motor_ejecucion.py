@@ -1126,7 +1126,10 @@ def _ejecutar_paso_sql(
                 database=str(dbname).strip(),
             )
         else:
-            db_url = f"postgresql+psycopg2://postgres:P$assword@127.0.0.1:5432/testing_tool"
+            db_url = os.getenv(
+                "DATABASE_URL",
+                "postgresql+psycopg2://tt_admin:Tool123$@10.1.17.203:5432/testing_tool_db"
+            )
         sql_explain_enabled = str(parametros_json.get("sql_explain_analyze", False)).lower() in ("true", "1", "yes", "si")
         explain_summary = None
         rows_list = []
