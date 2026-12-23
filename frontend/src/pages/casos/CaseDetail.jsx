@@ -1438,17 +1438,29 @@ export default function CaseDetail() {
       let pa = (paso.tipo_resultado === "manual_error" || paso.resultado === "error") ? "NO" : "SI";
 
       if (observacionActual) {
-        const matchDp = observacionActual.match(/Dato de prueba:\s*([^|\n]+)/i);
-        const matchRe = observacionActual.match(/Resultado esperado:\s*([^|\n]+)/i);
-        const matchPa = observacionActual.match(/Paso:\s*(SI|NO)/i);
-        const matchObs = observacionActual.match(/Observaci(?:ó|o)n(?:es)?:\s*([^|\n]+)/i);
-
-        if (matchDp || matchRe || matchPa || matchObs) {
-          if (matchDp) dp = matchDp[1].trim();
-          if (matchRe) re = matchRe[1].trim();
-          if (matchPa) pa = matchPa[1].toUpperCase().trim();
-          if (matchObs) obs = matchObs[1].trim();
-        } else {
+        const segmentos = observacionActual.split(/\s*\|\s*/).filter(Boolean);
+        let matchedAny = false;
+        segmentos.forEach((seg) => {
+          const s = seg.trim();
+          if (/^Dato de prueba:/i.test(s)) {
+            dp = s.replace(/^Dato de prueba:\s*/i, "").trim();
+            matchedAny = true;
+          } else if (/^Resultado esperado:/i.test(s)) {
+            re = s.replace(/^Resultado esperado:\s*/i, "").trim();
+            matchedAny = true;
+          } else if (/^Resultado obtenido:/i.test(s)) {
+            obs = s.replace(/^Resultado obtenido:\s*/i, "").trim();
+            matchedAny = true;
+          } else if (/^Observaci(?:ó|o)n(?:es)?:/i.test(s)) {
+            obs = s.replace(/^Observaci(?:ó|o)n(?:es)?:\s*/i, "").trim();
+            matchedAny = true;
+          } else if (/^Paso:\s*(SI|NO)/i.test(s)) {
+            const m = s.match(/^Paso:\s*(SI|NO)/i);
+            if (m) pa = m[1].toUpperCase().trim();
+            matchedAny = true;
+          }
+        });
+        if (!matchedAny) {
           obs = observacionActual;
         }
       }
@@ -2125,10 +2137,10 @@ export default function CaseDetail() {
         if (resultadoEsperadoManual.trim()) {
           partes.push(`Resultado esperado: ${resultadoEsperadoManual.trim()}`);
         }
-        partes.push(`Paso: ${pasoSiNo}`);
         if (observacionesManual.trim()) {
-          partes.push(`Observación: ${observacionesManual.trim()}`);
+          partes.push(`Resultado obtenido: ${observacionesManual.trim()}`);
         }
+        partes.push(`Paso: ${pasoSiNo}`);
 
         const resultadoTextoFinal = partes.join(" | ");
 
@@ -4987,6 +4999,8 @@ export default function CaseDetail() {
           <TextField
             fullWidth
             size="small"
+            multiline
+            minRows={2}
             label="1. Dato de Prueba"
             placeholder="ej: Nro de expediente 1234/2026, CUIT 20-12345678-9, usuario operador"
             value={datoPruebaManual}
@@ -4999,7 +5013,7 @@ export default function CaseDetail() {
             fullWidth
             size="small"
             multiline
-            rows={2}
+            minRows={2}
             label="2. Resultado Esperado"
             placeholder="ej: El sistema debe desplegar la grilla con los datos del expediente buscado"
             value={resultadoEsperadoManual}
@@ -5007,7 +5021,20 @@ export default function CaseDetail() {
             sx={{ mb: 1.5 }}
           />
 
-          {/* 3. PASO SI / NO */}
+          {/* 3. RESULTADO OBTENIDO */}
+          <TextField
+            fullWidth
+            size="small"
+            multiline
+            minRows={3}
+            label="3. Resultado Obtenido"
+            placeholder="Ingrese aquí el resultado obtenido, detalles o justificación..."
+            value={observacionesManual}
+            onChange={(e) => setObservacionesManual(e.target.value)}
+            sx={{ mb: 2 }}
+          />
+
+          {/* 4. PASO SI / NO */}
           <Box
             sx={{
               mb: 2,
@@ -5033,7 +5060,7 @@ export default function CaseDetail() {
               flexWrap="wrap"
             >
               <Typography variant="subtitle2" fontWeight={700}>
-                3. ¿Paso la prueba?:
+                4. ¿Pasó la prueba?:
               </Typography>
               <RadioGroup
                 row
@@ -5061,19 +5088,6 @@ export default function CaseDetail() {
               </RadioGroup>
             </Stack>
           </Box>
-
-          {/* 4. OBSERVACIÓN */}
-          <TextField
-            fullWidth
-            size="small"
-            multiline
-            rows={3}
-            label="4. Observación"
-            placeholder="Ingrese aquí las observaciones, comentarios o justificación del resultado..."
-            value={observacionesManual}
-            onChange={(e) => setObservacionesManual(e.target.value)}
-            sx={{ mb: 2 }}
-          />
 
           {/* ================================================
               SELECTOR FILE NATIVO

@@ -430,38 +430,52 @@ def formatear_comentario_operador(texto: str) -> str:
         return ""
     texto_limpio = clean_txt(texto.strip())
 
+    def _render_multilinea(texto_parte: str) -> str:
+        # Preserva saltos de línea internos como <br/> con leve sangría en renglones siguientes
+        sublineas = [sl.rstrip() for sl in texto_parte.replace("\r\n", "\n").split("\n")]
+        if len(sublineas) <= 1:
+            return texto_parte
+        return "<br/>".join([sublineas[0]] + [f"&nbsp;&nbsp;{sl}" for sl in sublineas[1:]])
+
     # Si viene con separador ' | ' o pipes
-    if "|" in texto_limpio and any(k in texto_limpio.lower() for k in ["dato de prueba", "resultado esperado", "paso:"]):
+    if "|" in texto_limpio and any(k in texto_limpio.lower() for k in ["dato de prueba", "resultado esperado", "resultado obtenido", "observación", "observacion", "paso:"]):
         partes = [p.strip() for p in texto_limpio.split("|") if p.strip()]
         lineas = ["<b>Comentario del Operador:</b>"]
         for p in partes:
             p_lower = p.lower()
+            p_html = _render_multilinea(p)
             if p_lower.startswith("paso:"):
                 es_si = "si" in p_lower
                 color = "#2E7D32" if es_si else "#D32F2F"
-                lineas.append(f'<font color="{color}"><b>{p}</b></font>')
-            elif p_lower.startswith("dato de prueba:"):
-                lineas.append(f"- {p}")
-            elif p_lower.startswith("resultado esperado:"):
-                lineas.append(f"- {p}")
+                lineas.append(f'<font color="{color}"><b>{p_html}</b></font>')
+            elif p_lower.startswith(("dato de prueba:", "resultado esperado:", "resultado obtenido:", "observación:", "observacion:")):
+                idx_sep = p_html.find(":")
+                if idx_sep != -1:
+                    lineas.append(f"- <b>{p_html[:idx_sep + 1]}</b>{p_html[idx_sep + 1:]}")
+                else:
+                    lineas.append(f"- {p_html}")
             elif not p.startswith("-"):
-                lineas.append(f"- {p}")
+                lineas.append(f"- {p_html}")
             else:
-                lineas.append(p)
+                lineas.append(p_html)
         return "<br/>".join(lineas)
 
     # Si viene con saltos de línea \n
     if "\n" in texto_limpio:
-        partes = [p.strip() for p in texto_limpio.split("\n") if p.strip()]
+        partes = [p.rstrip() for p in texto_limpio.replace("\r\n", "\n").split("\n") if p.strip()]
         lineas = ["<b>Comentario del Operador:</b>"]
         for p in partes:
-            p_lower = p.lower()
+            p_lower = p.lower().strip()
             if p_lower.startswith("paso:"):
                 es_si = "si" in p_lower
                 color = "#2E7D32" if es_si else "#D32F2F"
                 lineas.append(f'<font color="{color}"><b>{p}</b></font>')
-            elif not p.startswith("-"):
-                lineas.append(f"- {p}")
+            elif p_lower.startswith(("dato de prueba:", "resultado esperado:", "resultado obtenido:", "observación:", "observacion:")):
+                idx_sep = p.find(":")
+                if idx_sep != -1:
+                    lineas.append(f"- <b>{p[:idx_sep + 1]}</b>{p[idx_sep + 1:]}")
+                else:
+                    lineas.append(f"- {p}")
             else:
                 lineas.append(p)
         return "<br/>".join(lineas)
@@ -1184,8 +1198,8 @@ def _construir_bloque_tecnico_desarrollador(
         )
         if obs_limpia and obs_limpia != "-":
             rows.append([
-                Paragraph("<b>Observación del Operador:</b>", styles["label"]),
-                Paragraph(clean_txt(obs_limpia), styles["value"]),
+                Paragraph("<b>Resultado del Operador:</b>", styles["label"]),
+                Paragraph(formatear_comentario_operador(obs_limpia), styles["value"]),
             ])
         evs = getattr(paso_ejecucion, "evidencias", None) or []
         if evs:

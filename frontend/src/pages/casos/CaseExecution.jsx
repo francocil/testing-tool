@@ -365,17 +365,29 @@ export default function CaseExecution() {
     if (pasoObj?.valor_obtenido) {
       const { observacion } = separarEvidenciaLegacy(pasoObj.valor_obtenido);
       if (observacion) {
-        const matchDp = observacion.match(/Dato de prueba:\s*([^|\n]+)/i);
-        const matchRe = observacion.match(/Resultado esperado:\s*([^|\n]+)/i);
-        const matchPa = observacion.match(/Paso:\s*(SI|NO)/i);
-        const matchObs = observacion.match(/Observaci(?:ó|o)n(?:es)?:\s*([^|\n]+)/i);
-
-        if (matchDp || matchRe || matchPa || matchObs) {
-          if (matchDp) dp = matchDp[1].trim();
-          if (matchRe) re = matchRe[1].trim();
-          if (matchPa) pa = matchPa[1].toUpperCase().trim();
-          if (matchObs) obs = matchObs[1].trim();
-        } else {
+        const segmentos = observacion.split(/\s*\|\s*/).filter(Boolean);
+        let matchedAny = false;
+        segmentos.forEach((seg) => {
+          const s = seg.trim();
+          if (/^Dato de prueba:/i.test(s)) {
+            dp = s.replace(/^Dato de prueba:\s*/i, "").trim();
+            matchedAny = true;
+          } else if (/^Resultado esperado:/i.test(s)) {
+            re = s.replace(/^Resultado esperado:\s*/i, "").trim();
+            matchedAny = true;
+          } else if (/^Resultado obtenido:/i.test(s)) {
+            obs = s.replace(/^Resultado obtenido:\s*/i, "").trim();
+            matchedAny = true;
+          } else if (/^Observaci(?:ó|o)n(?:es)?:/i.test(s)) {
+            obs = s.replace(/^Observaci(?:ó|o)n(?:es)?:\s*/i, "").trim();
+            matchedAny = true;
+          } else if (/^Paso:\s*(SI|NO)/i.test(s)) {
+            const m = s.match(/^Paso:\s*(SI|NO)/i);
+            if (m) pa = m[1].toUpperCase().trim();
+            matchedAny = true;
+          }
+        });
+        if (!matchedAny) {
           obs = observacion;
         }
       }
@@ -431,8 +443,8 @@ export default function CaseExecution() {
     const partes = [];
     if (manualDatoPrueba.trim()) partes.push(`Dato de prueba: ${manualDatoPrueba.trim()}`);
     if (manualResultadoEsperado.trim()) partes.push(`Resultado esperado: ${manualResultadoEsperado.trim()}`);
+    if (manualEvidenciaText.trim()) partes.push(`Resultado obtenido: ${manualEvidenciaText.trim()}`);
     partes.push(`Paso: ${finalSiNo}`);
-    if (manualEvidenciaText.trim()) partes.push(`Observación: ${manualEvidenciaText.trim()}`);
     const textoFinal = partes.join(" | ");
 
     try {
@@ -1383,6 +1395,8 @@ export default function CaseExecution() {
             <TextField
               fullWidth
               size="small"
+              multiline
+              minRows={2}
               label="1. Dato de Prueba"
               placeholder="ej: Nro de expediente 1234/2026, CUIT 20-12345678-9, usuario operador"
               value={manualDatoPrueba}
@@ -1394,14 +1408,26 @@ export default function CaseExecution() {
               fullWidth
               size="small"
               multiline
-              rows={2}
+              minRows={2}
               label="2. Resultado Esperado"
               placeholder="ej: El sistema debe desplegar la grilla con los datos del expediente buscado"
               value={manualResultadoEsperado}
               onChange={(e) => setManualResultadoEsperado(e.target.value)}
             />
 
-            {/* 3. PASO SI / NO */}
+            {/* 3. RESULTADO OBTENIDO */}
+            <TextField
+              fullWidth
+              size="small"
+              multiline
+              minRows={3}
+              label="3. Resultado Obtenido"
+              placeholder="Ingrese aquí el resultado obtenido, detalles o justificación..."
+              value={manualEvidenciaText}
+              onChange={(e) => setManualEvidenciaText(e.target.value)}
+            />
+
+            {/* 4. PASO SI / NO */}
             <Box
               sx={{
                 p: 1.5,
@@ -1420,7 +1446,7 @@ export default function CaseExecution() {
             >
               <Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between" flexWrap="wrap">
                 <Typography variant="subtitle2" fontWeight={700}>
-                  3. ¿Paso la prueba?:
+                  4. ¿Pasó la prueba?:
                 </Typography>
                 <RadioGroup
                   row
@@ -1443,18 +1469,6 @@ export default function CaseExecution() {
                 </RadioGroup>
               </Stack>
             </Box>
-
-            {/* 4. OBSERVACIÓN */}
-            <TextField
-              fullWidth
-              size="small"
-              multiline
-              rows={3}
-              label="4. Observación"
-              placeholder="Ingrese aquí las observaciones, comentarios o justificación del resultado..."
-              value={manualEvidenciaText}
-              onChange={(e) => setManualEvidenciaText(e.target.value)}
-            />
 
             <Box sx={{ p: 2, border: "1px dashed #005CA2", borderRadius: 2 }}>
               <Typography variant="subtitle2" fontWeight={700} color="primary" mb={1}>📷 Captura de Pantalla / Evidencia Visual</Typography>
