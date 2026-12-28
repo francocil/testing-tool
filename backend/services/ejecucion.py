@@ -94,11 +94,9 @@ def create_ejecucion(db: Session, data: EjecucionCreate) -> Ejecucion:
     if getattr(data, "entorno_id", None):
         entorno_obj = db.query(Entorno).filter(Entorno.id == data.entorno_id).first()
     else:
-        entorno_obj = (
-            db.query(Entorno)
-            .filter(Entorno.es_default == True, Entorno.activo == True)
-            .first()
-        )
+        from services.entorno import get_entorno_default
+        proyecto_id_caso = getattr(getattr(caso, "modulo", None), "proyecto_id", None)
+        entorno_obj = get_entorno_default(db, proyecto_id=proyecto_id_caso)
 
     if entorno_obj is not None:
         if isinstance(entorno_obj.variables_json, dict):

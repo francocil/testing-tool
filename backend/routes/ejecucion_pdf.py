@@ -1678,11 +1678,16 @@ def generar_pdf_ejecucion_bytes(
     )
 
     entorno_obj = getattr(ejecucion, "entorno", None)
-    entorno_txt = (
-        f"{getattr(entorno_obj, 'nombre', '')} ({getattr(entorno_obj, 'base_url', '') or ''})".strip(" ()")
-        if entorno_obj is not None
-        else "-"
-    )
+    if entorno_obj is not None:
+        entorno_txt = f"{getattr(entorno_obj, 'nombre', '')} ({getattr(entorno_obj, 'base_url', '') or ''})".strip(" ()")
+    else:
+        ctx_ej = getattr(ejecucion, "contexto", None) or {}
+        if isinstance(ctx_ej, dict) and ctx_ej.get("_entorno_nombre"):
+            e_nom = str(ctx_ej.get("_entorno_nombre") or "").strip()
+            e_url = str(ctx_ej.get("_entorno_base_url") or ctx_ej.get("base_url") or "").strip()
+            entorno_txt = f"{e_nom} ({e_url})" if e_url else e_nom
+        else:
+            entorno_txt = "-"
 
     resumen_data = [
         [

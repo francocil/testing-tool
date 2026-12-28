@@ -40,6 +40,7 @@ import {
   deleteSnippetCategoria,
 } from "../../api/snippets";
 import { getEntornos, createEntorno, updateEntorno, deleteEntorno } from "../../api/entorno";
+import axiosClient from "../../api/axiosClient";
 
 import usePermission from "/src/hooks/usePermission";
 
@@ -299,6 +300,7 @@ export default function Parametros() {
   const [snippets, setSnippets] = useState([]);
   const [snippetCategorias, setSnippetCategorias] = useState([]);
   const [entornos, setEntornos] = useState([]);
+  const [proyectosLista, setProyectosLista] = useState([]);
 
   // Estados para Modal CRUD de Categorías de Snippets
   const [openCategoriasModal, setOpenCategoriasModal] = useState(false);
@@ -343,6 +345,7 @@ export default function Parametros() {
   });
   const [formEntorno, setFormEntorno] = useState({
     nombre: "",
+    proyecto_id: "",
     descripcion: "",
     base_url: "",
     variables: [{ key: "", value: "" }],
@@ -380,8 +383,17 @@ export default function Parametros() {
         setSnippets(data && data.length > 0 ? data : BIBLIOTECA_SNIPPETS_DEFAULT);
         setSnippetCategorias(Array.isArray(cats) ? cats : []);
       } else if (activeTab === 5) {
-        const data = await getEntornos();
+        const [data, proyRes] = await Promise.all([
+          getEntornos(),
+          axiosClient.get("/proyectos/").catch(() => ({ data: [] })),
+        ]);
         setEntornos(data || []);
+        const pList = Array.isArray(proyRes?.data)
+          ? proyRes.data
+          : Array.isArray(proyRes?.data?.items)
+          ? proyRes.data.items
+          : [];
+        setProyectosLista(pList);
       }
     } catch (err) {
       console.error("Error al cargar datos paramétricos:", err);
@@ -535,6 +547,7 @@ export default function Parametros() {
 
       setFormEntorno(item ? {
         nombre: item.nombre || "",
+        proyecto_id: item.proyecto_id ?? "",
         descripcion: item.descripcion || "",
         base_url: item.base_url || "",
         variables: varsArr,
@@ -542,6 +555,7 @@ export default function Parametros() {
         es_default: item.es_default ?? false,
       } : {
         nombre: "",
+        proyecto_id: "",
         descripcion: "",
         base_url: "",
         variables: [{ key: "", value: "" }],
@@ -598,6 +612,7 @@ export default function Parametros() {
         });
         const payload = {
           nombre: formEntorno.nombre.trim(),
+          proyecto_id: formEntorno.proyecto_id ? Number(formEntorno.proyecto_id) : null,
           descripcion: formEntorno.descripcion.trim() || null,
           base_url: formEntorno.base_url.trim() || null,
           variables_json: varsDict,
@@ -1228,8 +1243,14 @@ export default function Parametros() {
                   {activeTab === 5 && paginatedItems.map((ent, idx) => (
                     <TableRow key={ent.id} hover sx={{ bgcolor: idx % 2 === 0 ? "rgba(0,0,0,0.02)" : "transparent" }}>
                       <TableCell>
-                        <Stack direction="row" spacing={1} alignItems="center">
+                        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                           <Typography variant="body2" fontWeight={700}>{ent.nombre}</Typography>
+                          <Chip
+                            label={ent.proyecto_nombre ? `Proyecto: ${ent.proyecto_nombre}` : "Global"}
+                            color={ent.proyecto_id ? "secondary" : "default"}
+                            size="small"
+                            variant="outlined"
+                          />
                           {ent.es_default && <Chip label="PREDETERMINADO" color="success" size="small" icon={<CheckCircleIcon />} />}
                         </Stack>
                         {ent.descripcion && <Typography variant="caption" color="text.secondary" display="block">{ent.descripcion}</Typography>}
@@ -1652,6 +1673,21 @@ export default function Parametros() {
                   value={formEntorno.nombre}
                   onChange={(e) => setFormEntorno({ ...formEntorno, nombre: e.target.value })}
                 />
+                <TextField
+                  select
+                  label="Ámbito / Proyecto Asociado"
+                  fullWidth
+                  value={formEntorno.proyecto_id ?? ""}
+                  onChange={(e) => setFormEntorno({ ...formEntorno, proyecto_id: e.target.value })}
+                  helperText="Dejá 'Global' para que esté disponible en todos los proyectos, o elegí un proyecto específico (cada proyecto puede tener su propio entorno predeterminado)."
+                >
+                  <MenuItem value=""><em>🌐 Global (Todos los proyectos)</em></MenuItem>
+                  {proyectosLista.map((p) => (
+                    <MenuItem key={p.id} value={p.id}>
+                      📁 #{p.id} — {p.nombre}
+                    </MenuItem>
+                  ))}
+                </TextField>
                 <TextField
                   label="Descripción"
                   fullWidth

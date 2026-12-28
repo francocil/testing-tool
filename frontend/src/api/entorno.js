@@ -1,7 +1,9 @@
 import api from "./axiosClient";
 
-export const getEntornos = async () => {
-  const res = await api.get("/entornos/");
+export const getEntornos = async (proyectoId = null) => {
+  const res = await api.get("/entornos/", {
+    params: proyectoId ? { proyecto_id: proyectoId } : {},
+  });
   return res.data;
 };
 

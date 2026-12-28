@@ -8,8 +8,8 @@ from core.permissions import require_permission, require_any_permission
 router = APIRouter(prefix="/entornos", tags=["Perfiles de Entorno"])
 
 @router.get("/", response_model=list[EntornoResponse], response_model_exclude_none=True)
-def listar_entornos(db: Session = Depends(get_db)):
-    return get_entornos(db)
+def listar_entornos(proyecto_id: int | None = None, db: Session = Depends(get_db)):
+    return get_entornos(db, proyecto_id=proyecto_id)
 
 @router.get("/{entorno_id}", response_model=EntornoResponse, response_model_exclude_none=True)
 def obtener_entorno(entorno_id: int, db: Session = Depends(get_db)):

@@ -1063,7 +1063,8 @@ export default function CaseDetail() {
       try {
         const response =
           await axiosClient.get(
-            "/entornos"
+            "/entornos/",
+            { params: proyectoId ? { proyecto_id: proyectoId } : {} }
           );
 
         const responseData =
@@ -1075,21 +1076,16 @@ export default function CaseDetail() {
           responseData
         );
 
+        const pIdNum = proyectoId ? Number(proyectoId) : null;
         const entornoDefault =
-          responseData.find(
-            (entorno) =>
-              entorno.es_default
-          );
+          (pIdNum && responseData.find((e) => Number(e.proyecto_id) === pIdNum && e.es_default)) ||
+          (pIdNum && responseData.find((e) => Number(e.proyecto_id) === pIdNum)) ||
+          responseData.find((e) => e.es_default) ||
+          responseData[0];
 
         if (entornoDefault) {
           setEntornoSeleccionado(
             entornoDefault.id
-          );
-        } else if (
-          responseData.length > 0
-        ) {
-          setEntornoSeleccionado(
-            responseData[0].id
           );
         }
       } catch (error) {
@@ -1098,7 +1094,7 @@ export default function CaseDetail() {
           error
         );
       }
-    }, []);
+    }, [proyectoId]);
 
 
   // ============================================================
@@ -3122,6 +3118,7 @@ export default function CaseDetail() {
                       <Box display="flex" alignItems="center" gap={1}>
                         <EnvironmentIcon fontSize="small" />
                         {entorno.nombre}
+                        {!entorno.proyecto_id ? " [Global]" : ""}
                         {entorno.es_default ? " (Default)" : ""}
                       </Box>
                     </MenuItem>

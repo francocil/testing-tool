@@ -4,6 +4,7 @@ from datetime import datetime
 
 class EntornoBase(BaseModel):
     nombre: str
+    proyecto_id: Optional[int] = None
     descripcion: Optional[str] = None
     base_url: Optional[str] = None
     variables_json: Optional[Dict[str, Any]] = None
@@ -15,6 +16,7 @@ class EntornoCreate(EntornoBase):
 
 class EntornoUpdate(BaseModel):
     nombre: Optional[str] = None
+    proyecto_id: Optional[int] = None
     descripcion: Optional[str] = None
     base_url: Optional[str] = None
     variables_json: Optional[Dict[str, Any]] = None
@@ -23,6 +25,7 @@ class EntornoUpdate(BaseModel):
 
 class EntornoResponse(EntornoBase):
     id: int
+    proyecto_nombre: Optional[str] = None
     fecha_creacion: datetime
     fecha_actualizacion: datetime
 
