@@ -111,3 +111,15 @@ export const getComparadorRendimientoCaso = async (casoId, limit = 20) => {
   });
   return data;
 };
+
+export const getEnjambrePresets = async () => {
+  const { data } = await api.get("/ejecuciones/enjambre/presets");
+  return data;
+};
+
+export const ejecutarEnjambreBots = async (casoId, payload) => {
+  const { data } = await api.post(`/ejecuciones/caso/${casoId}/enjambre`, payload, {
+    timeout: 300000,
+  });
+  return data;
+};

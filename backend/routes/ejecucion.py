@@ -523,3 +523,62 @@ def comparador_rendimiento_caso(
         "total_ejecuciones": len(items),
         "ejecuciones": items,
     }
+
+
+# ============================================================
+# Enjambre de Bots / Usuarios Virtuales (Fase 1)
+# ============================================================
+
+from typing import Optional
+from pydantic import BaseModel, Field
+
+
+class EnjambreBotsRequest(BaseModel):
+    cantidad_bots: int = Field(default=3, ge=1, le=30)
+    concurrencia_max: int = Field(default=3, ge=1, le=10)
+    ramp_up_ms: int = Field(default=400, ge=0, le=10000)
+    entorno_id: Optional[int] = None
+    perfiles_red: list[str] = Field(default_factory=lambda: ["fibra", "4g", "3g"])
+    ubicaciones: list[str] = Field(default_factory=lambda: ["tucuman_capital", "tafi_del_valle"])
+    dispositivos: list[str] = Field(default_factory=lambda: ["desktop"])
+    proxies: list[str] = Field(default_factory=list)
+    pool_credenciales: list[dict[str, str]] = Field(default_factory=list)
+
+
+@router.get(
+    "/enjambre/presets",
+    response_model=dict,
+    dependencies=[Depends(require_permission("ejecucion_ver_todos"))],
+)
+def listar_presets_enjambre():
+    from services.bot_swarm_service import obtener_presets_enjambre
+    return obtener_presets_enjambre()
+
+
+@router.post(
+    "/caso/{caso_id}/enjambre",
+    response_model=dict,
+    dependencies=[Depends(require_permission("ejecucion_ejecutar"))],
+)
+def lanzar_enjambre_bots(
+    caso_id: int,
+    payload: EnjambreBotsRequest,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    from services.bot_swarm_service import ejecutar_enjambre_bots
+
+    return ejecutar_enjambre_bots(
+        db=db,
+        caso_id=caso_id,
+        usuario_id=current_user.id,
+        cantidad_bots=payload.cantidad_bots,
+        concurrencia_max=payload.concurrencia_max,
+        ramp_up_ms=payload.ramp_up_ms,
+        entorno_id=payload.entorno_id,
+        perfiles_red=payload.perfiles_red,
+        ubicaciones=payload.ubicaciones,
+        dispositivos=payload.dispositivos,
+        proxies=payload.proxies,
+        pool_credenciales=payload.pool_credenciales,
+    )

@@ -47,6 +47,165 @@ def _extraer_path_manual(data: Any, path: str) -> Any:
             return None
     return curr
 
+# ============================================================
+# PERFILES DE RED, GEOLOCALIZACIÓN Y DISPOSITIVO (BOTS / FASE 1)
+# ============================================================
+
+NETWORK_PROFILES: dict[str, dict] = {
+    "sin_limite": {
+        "label": "Sin límite (Red local)",
+        "latency_ms": 0,
+        "download_kbps": -1,
+        "upload_kbps": -1,
+    },
+    "fibra": {
+        "label": "Fibra Óptica (50 Mbps / 15 ms)",
+        "latency_ms": 15,
+        "download_kbps": 50000,
+        "upload_kbps": 20000,
+    },
+    "4g": {
+        "label": "Móvil 4G LTE (12 Mbps / 60 ms)",
+        "latency_ms": 60,
+        "download_kbps": 12000,
+        "upload_kbps": 4000,
+    },
+    "3g": {
+        "label": "Móvil 3G Interior (1.6 Mbps / 300 ms)",
+        "latency_ms": 300,
+        "download_kbps": 1600,
+        "upload_kbps": 750,
+    },
+    "3g_lenta": {
+        "label": "3G Lenta / Rural (500 Kbps / 650 ms)",
+        "latency_ms": 650,
+        "download_kbps": 500,
+        "upload_kbps": 250,
+    },
+    "2g": {
+        "label": "2G / Saturada (150 Kbps / 1200 ms)",
+        "latency_ms": 1200,
+        "download_kbps": 150,
+        "upload_kbps": 80,
+    },
+}
+
+GEO_PRESETS: dict[str, dict] = {
+    "tucuman_capital": {
+        "label": "San Miguel de Tucumán (AR)",
+        "latitude": -26.8083,
+        "longitude": -65.2176,
+        "timezone": "America/Argentina/Tucuman",
+        "locale": "es-AR",
+    },
+    "concepcion": {
+        "label": "Concepción, Tucumán (AR)",
+        "latitude": -27.3458,
+        "longitude": -65.5914,
+        "timezone": "America/Argentina/Tucuman",
+        "locale": "es-AR",
+    },
+    "tafi_del_valle": {
+        "label": "Tafí del Valle, Tucumán (AR)",
+        "latitude": -26.8528,
+        "longitude": -65.7097,
+        "timezone": "America/Argentina/Tucuman",
+        "locale": "es-AR",
+    },
+    "monteros": {
+        "label": "Monteros, Tucumán (AR)",
+        "latitude": -27.1674,
+        "longitude": -65.4983,
+        "timezone": "America/Argentina/Tucuman",
+        "locale": "es-AR",
+    },
+    "buenos_aires": {
+        "label": "Buenos Aires CABA (AR)",
+        "latitude": -34.6037,
+        "longitude": -58.3816,
+        "timezone": "America/Argentina/Buenos_Aires",
+        "locale": "es-AR",
+    },
+    "cordoba": {
+        "label": "Córdoba Capital (AR)",
+        "latitude": -31.4201,
+        "longitude": -64.1888,
+        "timezone": "America/Argentina/Cordoba",
+        "locale": "es-AR",
+    },
+    "madrid": {
+        "label": "Madrid (ES)",
+        "latitude": 40.4168,
+        "longitude": -3.7038,
+        "timezone": "Europe/Madrid",
+        "locale": "es-ES",
+    },
+    "miami": {
+        "label": "Miami (US)",
+        "latitude": 25.7617,
+        "longitude": -80.1918,
+        "timezone": "America/New_York",
+        "locale": "en-US",
+    },
+}
+
+DEVICE_PRESETS: dict[str, dict] = {
+    "desktop": {
+        "label": "PC Escritorio (1366x820)",
+        "viewport": {"width": 1366, "height": 820},
+        "user_agent": None,
+        "is_mobile": False,
+    },
+    "mobile_android": {
+        "label": "Celular Android (390x844)",
+        "viewport": {"width": 390, "height": 844},
+        "user_agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+        "is_mobile": True,
+    },
+    "mobile_iphone": {
+        "label": "iPhone Safari (390x844)",
+        "viewport": {"width": 390, "height": 844},
+        "user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+        "is_mobile": True,
+    },
+}
+
+
+def _generar_cuit_sintetico() -> str:
+    import random
+    prefijo = random.choice(["20", "23", "27", "30"])
+    dni = str(random.randint(10000000, 45999999))
+    base = prefijo + dni
+    pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2]
+    total = sum(int(d) * w for d, w in zip(base, pesos))
+    resto = 11 - (total % 11)
+    dv = 0 if resto == 11 else (9 if resto == 10 else resto)
+    return f"{prefijo}-{dni}-{dv}"
+
+
+def _resolver_generador_dinamico(var_name: str) -> str | None:
+    import random
+    import uuid as _uuid
+    key = var_name.lower()
+    if key == "uuid":
+        return str(_uuid.uuid4())
+    if key == "uuid_short":
+        return _uuid.uuid4().hex[:8]
+    if key == "timestamp":
+        return str(int(datetime.now().timestamp()))
+    if key == "fecha_hoy":
+        return datetime.now().strftime("%Y-%m-%d")
+    if key == "fecha_hora":
+        return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    if key == "random_int":
+        return str(random.randint(100000, 999999))
+    if key == "random_cuit":
+        return _generar_cuit_sintetico()
+    if key == "random_email":
+        return f"bot_{_uuid.uuid4().hex[:8]}@qa.local"
+    return None
+
+
 def reemplazar_variables(texto: str | None, contexto: dict) -> str | None:
     if not texto:
         return texto
@@ -55,8 +214,12 @@ def reemplazar_variables(texto: str | None, contexto: dict) -> str | None:
 
     def _sub(match: re.Match[str]) -> str:
         var_name = match.group(1).strip()
-        val = contexto.get(var_name)
-        return str(val) if val is not None else ""
+        if var_name in contexto and contexto[var_name] is not None:
+            return str(contexto[var_name])
+        dyn = _resolver_generador_dinamico(var_name)
+        if dyn is not None:
+            return dyn
+        return ""
 
     return re.sub(r"\{\{\s*([\w\.-]+)\s*\}\}", _sub, texto)
 
@@ -826,6 +989,15 @@ def _ejecutar_paso_automatico_real(
         except Exception:
             bench_conc = 1
 
+        bot_prof = ctx.get("_bot_profile") if isinstance(ctx.get("_bot_profile"), dict) else {}
+        bot_proxy = (bot_prof.get("proxy") or "").strip() or None
+        bot_net_key = (bot_prof.get("network_profile") or "sin_limite").strip().lower()
+        bot_net_cfg = NETWORK_PROFILES.get(bot_net_key, NETWORK_PROFILES["sin_limite"])
+        bot_lat_ms = int(bot_net_cfg.get("latency_ms") or 0)
+        client_extra_kwargs: dict[str, Any] = {}
+        if bot_proxy:
+            client_extra_kwargs["proxy"] = bot_proxy
+
         if bench_iters > 1:
             from concurrent.futures import ThreadPoolExecutor, as_completed
             import math
@@ -834,7 +1006,9 @@ def _ejecutar_paso_automatico_real(
             def _run_single_req(_idx: int):
                 t0 = time.perf_counter()
                 try:
-                    with httpx.Client(verify=verify_ssl, follow_redirects=follow_redirects) as c:
+                    if bot_lat_ms > 0:
+                        time.sleep(bot_lat_ms / 1000.0)
+                    with httpx.Client(verify=verify_ssl, follow_redirects=follow_redirects, **client_extra_kwargs) as c:
                         r = c.request(metodo, url, **request_kwargs)
                         elapsed = (time.perf_counter() - t0) * 1000.0
                         return {
@@ -948,9 +1122,13 @@ def _ejecutar_paso_automatico_real(
                 db=db
             )
         else:
+            if bot_lat_ms > 0:
+                import time as _time
+                _time.sleep(bot_lat_ms / 1000.0)
             with httpx.Client(
                 verify=verify_ssl,
-                follow_redirects=follow_redirects
+                follow_redirects=follow_redirects,
+                **client_extra_kwargs,
             ) as client:
                 response = client.request(
                     metodo,
@@ -1478,14 +1656,59 @@ def _ejecutar_paso_ui_playwright(
         console_errors: list[str] = []
         screenshot_bytes: Optional[bytes] = None
 
+        bot_prof = ctx.get("_bot_profile") if isinstance(ctx.get("_bot_profile"), dict) else {}
+        net_key = (bot_prof.get("network_profile") or parametros_json.get("ui_network_profile") or "sin_limite").strip().lower()
+        geo_key = (bot_prof.get("geo_preset") or parametros_json.get("ui_geo_preset") or "").strip().lower()
+        dev_key = (bot_prof.get("device") or parametros_json.get("ui_device") or "desktop").strip().lower()
+        proxy_url = (bot_prof.get("proxy") or parametros_json.get("ui_proxy") or "").strip() or None
+
+        net_cfg = NETWORK_PROFILES.get(net_key, NETWORK_PROFILES["sin_limite"])
+        geo_cfg = GEO_PRESETS.get(geo_key) if geo_key else None
+        dev_cfg = DEVICE_PRESETS.get(dev_key, DEVICE_PRESETS["desktop"])
+
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True)
-            b_ctx = browser.new_context(
-                viewport={"width": 1366, "height": 820},
-                ignore_https_errors=True,
-            )
+            launch_kwargs: dict[str, Any] = {"headless": True}
+            if proxy_url:
+                launch_kwargs["proxy"] = {"server": proxy_url}
+            browser = pw.chromium.launch(**launch_kwargs)
+
+            ctx_kwargs: dict[str, Any] = {
+                "viewport": dev_cfg["viewport"],
+                "ignore_https_errors": True,
+            }
+            if dev_cfg.get("user_agent"):
+                ctx_kwargs["user_agent"] = dev_cfg["user_agent"]
+            if dev_cfg.get("is_mobile"):
+                ctx_kwargs["is_mobile"] = True
+                ctx_kwargs["has_touch"] = True
+            if geo_cfg:
+                ctx_kwargs["geolocation"] = {
+                    "latitude": geo_cfg["latitude"],
+                    "longitude": geo_cfg["longitude"],
+                }
+                ctx_kwargs["permissions"] = ["geolocation"]
+                ctx_kwargs["timezone_id"] = geo_cfg["timezone"]
+                ctx_kwargs["locale"] = geo_cfg["locale"]
+
+            b_ctx = browser.new_context(**ctx_kwargs)
             page = b_ctx.new_page()
             page.set_default_timeout(timeout_ms)
+
+            # Emulación de condiciones de red real vía Chrome DevTools Protocol (CDP)
+            if net_cfg.get("download_kbps", -1) > 0 or net_cfg.get("latency_ms", 0) > 0:
+                try:
+                    cdp = b_ctx.new_cdp_session(page)
+                    cdp.send("Network.enable")
+                    dl_bps = int((net_cfg["download_kbps"] * 1024) / 8) if net_cfg["download_kbps"] > 0 else -1
+                    ul_bps = int((net_cfg["upload_kbps"] * 1024) / 8) if net_cfg["upload_kbps"] > 0 else -1
+                    cdp.send("Network.emulateNetworkConditions", {
+                        "offline": False,
+                        "latency": int(net_cfg["latency_ms"]),
+                        "downloadThroughput": dl_bps,
+                        "uploadThroughput": ul_bps,
+                    })
+                except Exception as cdp_ex:
+                    logger.warning(f"[PLAYWRIGHT CDP] No se pudo emular red {net_key}: {cdp_ex}")
 
             def _matches_filter(req) -> bool:
                 if req.resource_type not in ("xhr", "fetch"):

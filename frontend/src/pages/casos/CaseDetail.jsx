@@ -88,7 +88,9 @@ import CommentSection from "../../components/comments/CommentSection";
 import CaseVersionDiff from "./components/CaseVersionDiff";
 import HelpGuideModal from "../../components/HelpGuideModal";
 import PerformanceComparatorModal from "../../components/casos/PerformanceComparatorModal";
+import BotSwarmModal from "../../components/casos/BotSwarmModal";
 import SpeedIcon from "@mui/icons-material/Speed";
+import SmartToyIcon from "@mui/icons-material/SmartToy";
 import RequestConsoleModal from "../../components/common/RequestConsoleModal";
 import ImageAnnotatorModal from "../../components/common/ImageAnnotatorModal";
 import usePermission from "/src/hooks/usePermission";
@@ -958,6 +960,11 @@ export default function CaseDetail() {
   const [
     openPerfComparator,
     setOpenPerfComparator
+  ] = useState(false);
+
+  const [
+    openBotSwarm,
+    setOpenBotSwarm
   ] = useState(false);
 
   const [
@@ -3229,6 +3236,28 @@ export default function CaseDetail() {
                 >
                   Comparador Rendimiento
                 </Button>
+              </Tooltip>
+
+              <Tooltip title={(!can("ejecucion_ejecutar") && !can("ejecucion_crear")) ? "Requiere permiso 'ejecucion_ejecutar'" : "Simular múltiples bots / usuarios virtuales en paralelo con distintas redes y ubicaciones"}>
+                <span>
+                  <Button
+                    variant="outlined"
+                    color="secondary"
+                    startIcon={<SmartToyIcon />}
+                    disabled={!can("ejecucion_ejecutar") && !can("ejecucion_crear")}
+                    onClick={() => setOpenBotSwarm(true)}
+                    sx={{
+                      height: 40,
+                      borderRadius: "8px",
+                      textTransform: "none",
+                      px: 2,
+                      fontWeight: 700,
+                      whiteSpace: "nowrap"
+                    }}
+                  >
+                    Simular Bots
+                  </Button>
+                </span>
               </Tooltip>
 
               <Tooltip title={(!can("ejecucion_ejecutar") && !can("ejecucion_crear")) ? "No tenés permiso para ejecutar pruebas (requiere 'ejecucion_ejecutar')" : "Ejecutar todos los pasos secuenciales"}>
@@ -5857,6 +5886,23 @@ export default function CaseDetail() {
         onClose={() => setOpenPerfComparator(false)}
         casoId={Number(casoId)}
         casoNombre={caso?.nombre}
+      />
+
+      {/* MODAL SIMULADOR DE BOTS / USUARIOS VIRTUALES (FASE 1) */}
+      <BotSwarmModal
+        open={openBotSwarm}
+        onClose={() => setOpenBotSwarm(false)}
+        casoId={Number(casoId)}
+        casoNombre={caso?.nombre}
+        entornoId={entornoSeleccionado ? parseInt(entornoSeleccionado, 10) : null}
+        onSwarmComplete={() => {
+          cargarEjecuciones();
+        }}
+        onSelectEjecucion={(ejId) => {
+          setOpenBotSwarm(false);
+          cargarEjecuciones();
+          cargarDetalleEjecucion(ejId);
+        }}
       />
 
       {/* MODAL DE AYUDA CONTEXTUAL INSTITUCIONAL (LOS 4 PILARES) */}
