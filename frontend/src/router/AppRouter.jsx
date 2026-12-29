@@ -23,6 +23,7 @@ import AdminDashboard from "../pages/administracion/AdminDashboard";
 import Agentes from "../pages/administracion/Agentes";
 
 import Parametros from "../pages/administracion/Parametros";
+import PerfilesBots from "../pages/administracion/PerfilesBots";
 
 import ConfiguracionVisual from "../pages/administracion/ConfiguracionVisual";
 
@@ -337,6 +338,32 @@ const AppRouter = () => {
                 <AppLayout>
 
                   <Parametros />
+
+                </AppLayout>
+
+              </PermissionGuard>
+
+            </AuthGuard>
+
+          }
+
+        />
+
+
+
+        <Route
+
+          path="/administracion/perfiles-bots"
+
+          element={
+
+            <AuthGuard>
+
+              <PermissionGuard permiso="ejecucion_ver_todos">
+
+                <AppLayout>
+
+                  <PerfilesBots />
 
                 </AppLayout>
 

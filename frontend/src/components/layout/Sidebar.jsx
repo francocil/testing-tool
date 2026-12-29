@@ -39,6 +39,7 @@ import PersonIcon from "@mui/icons-material/Person";
 import SecurityIcon from "@mui/icons-material/Security";
 
 import SettingsIcon from "@mui/icons-material/Settings";
+import SmartToyIcon from "@mui/icons-material/SmartToy";
 
 import PaletteIcon from "@mui/icons-material/Palette";
 
@@ -318,6 +319,18 @@ export default function Sidebar({ open, onOpen, onClose }) {
           path: "/administracion/parametros",
 
           permiso: "parametro_ver",
+
+        },
+
+        {
+
+          label: "Perfiles de Bots",
+
+          icon: <SmartToyIcon />,
+
+          path: "/administracion/perfiles-bots",
+
+          permiso: "ejecucion_ver_todos",
 
         },
 

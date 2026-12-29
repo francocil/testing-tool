@@ -33,6 +33,7 @@ import {
   TextField,
   Tooltip,
   Typography,
+  useTheme,
 } from "@mui/material";
 import SmartToyIcon from "@mui/icons-material/SmartToy";
 import CloseIcon from "@mui/icons-material/Close";
@@ -50,6 +51,7 @@ import SettingsIcon from "@mui/icons-material/Settings";
 import SaveIcon from "@mui/icons-material/Save";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import AddIcon from "@mui/icons-material/Add";
+import EditIcon from "@mui/icons-material/Edit";
 import BookmarkBorderIcon from "@mui/icons-material/BookmarkBorder";
 
 import {
@@ -172,6 +174,8 @@ export default function BotSwarmModal({
   onSwarmComplete,
   onSelectEjecucion,
 }) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === "dark";
   const [activeTab, setActiveTab] = useState(0);
 
   // Presets & límites cargados desde BD
@@ -207,6 +211,7 @@ export default function BotSwarmModal({
   const [limitesForm, setLimitesForm] = useState(DEFAULT_LIMITS);
   const [savingConfig, setSavingConfig] = useState(false);
   const [configMsg, setConfigMsg] = useState("");
+  const [editingPerfilId, setEditingPerfilId] = useState(null);
   const [nuevoPerfil, setNuevoPerfil] = useState({
     etiqueta: "",
     clave: "",
@@ -445,18 +450,29 @@ export default function BotSwarmModal({
         };
       }
 
-      await crearPerfilBot({
-        tipo: tipoCatalogo,
-        clave: nuevoPerfil.clave.trim() || null,
-        etiqueta: nuevoPerfil.etiqueta.trim(),
-        config_json,
-        activo: true,
-        orden: allPerfiles.filter((p) => p.tipo === tipoCatalogo).length + 1,
-      });
+      if (editingPerfilId) {
+        await actualizarPerfilBot(editingPerfilId, {
+          etiqueta: nuevoPerfil.etiqueta.trim(),
+          config_json,
+        });
+        setEditingPerfilId(null);
+        setNuevoPerfil((prev) => ({ ...prev, etiqueta: "", clave: "" }));
+        await cargarTodoDesdeBD();
+        setConfigMsg("Perfil actualizado correctamente en la base de datos.");
+      } else {
+        await crearPerfilBot({
+          tipo: tipoCatalogo,
+          clave: nuevoPerfil.clave.trim() || null,
+          etiqueta: nuevoPerfil.etiqueta.trim(),
+          config_json,
+          activo: true,
+          orden: allPerfiles.filter((p) => p.tipo === tipoCatalogo).length + 1,
+        });
 
-      setNuevoPerfil((prev) => ({ ...prev, etiqueta: "", clave: "" }));
-      await cargarTodoDesdeBD();
-      setConfigMsg("Perfil agregado correctamente a la base de datos.");
+        setNuevoPerfil((prev) => ({ ...prev, etiqueta: "", clave: "" }));
+        await cargarTodoDesdeBD();
+        setConfigMsg("Perfil agregado correctamente a la base de datos.");
+      }
     } catch (err) {
       setError(err?.response?.data?.detail || "No se pudo crear el perfil.");
     } finally {
@@ -475,6 +491,38 @@ export default function BotSwarmModal({
     } finally {
       setSavingConfig(false);
     }
+  };
+
+  const handleIniciarEdicionPerfil = (p) => {
+    const c = p.config_json || {};
+    setTipoCatalogo(p.tipo);
+    setEditingPerfilId(p.id);
+    setNuevoPerfil({
+      etiqueta: p.etiqueta || "",
+      clave: p.clave || "",
+      latency_ms: c.latency_ms ?? 0,
+      download_kbps: c.download_kbps ?? -1,
+      upload_kbps: c.upload_kbps ?? -1,
+      latitude: c.latitude ?? -26.8083,
+      longitude: c.longitude ?? -65.2176,
+      timezone: c.timezone || "America/Argentina/Tucuman",
+      locale: c.locale || "es-AR",
+      width: c.viewport?.width ?? 1366,
+      height: c.viewport?.height ?? 820,
+      user_agent: c.user_agent || "",
+      is_mobile: Boolean(c.is_mobile),
+    });
+  };
+
+  const handleCancelarEdicionPerfil = () => {
+    setEditingPerfilId(null);
+    setNuevoPerfil((prev) => ({ ...prev, etiqueta: "", clave: "" }));
+  };
+
+  const abrirGestionTipo = (tipo) => {
+    setEditingPerfilId(null);
+    setTipoCatalogo(tipo);
+    setActiveTab(1);
   };
 
   const handleEliminarPerfil = async (perfilId) => {
@@ -555,17 +603,22 @@ export default function BotSwarmModal({
               </Box>
             </Stack>
             <Stack direction="row" spacing={1} alignItems="center">
-              <Tooltip title="Abrir guía paso a paso de configuración, variables dinámicas y ejemplos">
-                <Button
+              <Tooltip title="Guía de Ayuda: Cómo usar y configurar el Simulador de Bots">
+                <IconButton
+                  color="primary"
                   size="small"
-                  variant="outlined"
-                  color="info"
-                  startIcon={<HelpOutlineIcon />}
                   onClick={() => setHelpOpen(true)}
-                  sx={{ textTransform: "none", fontWeight: 700, borderRadius: "8px" }}
+                  sx={{
+                    bgcolor: isDark
+                      ? "rgba(255,255,255,0.06)"
+                      : "rgba(0,92,162,0.08)",
+                    border: isDark
+                      ? "1px solid rgba(255,255,255,0.12)"
+                      : "1px solid rgba(0,92,162,0.18)",
+                  }}
                 >
-                  Ayuda
-                </Button>
+                  <HelpOutlineIcon fontSize="small" />
+                </IconButton>
               </Tooltip>
               <IconButton onClick={() => !running && onClose()} disabled={running}>
                 <CloseIcon />
@@ -735,11 +788,23 @@ export default function BotSwarmModal({
                 <Divider sx={{ my: 2 }} />
 
                 {/* PERFILES DE RED */}
-                <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-                  <WifiIcon fontSize="small" color="primary" />
-                  <Typography variant="subtitle2" fontWeight={700}>
-                    2. Perfiles de Red a Distribuir (Round-Robin)
-                  </Typography>
+                <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
+                  <Stack direction="row" alignItems="center" spacing={1}>
+                    <WifiIcon fontSize="small" color="primary" />
+                    <Typography variant="subtitle2" fontWeight={700}>
+                      2. Perfiles de Red a Distribuir (Round-Robin)
+                    </Typography>
+                  </Stack>
+                  <Button
+                    size="small"
+                    variant="text"
+                    startIcon={<AddIcon fontSize="small" />}
+                    onClick={() => abrirGestionTipo("red")}
+                    disabled={running}
+                    sx={{ textTransform: "none", fontWeight: 700, py: 0 }}
+                  >
+                    Gestionar
+                  </Button>
                 </Stack>
                 <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mb: 2 }}>
                   {(presets.network_profiles || []).map((net) => {
@@ -758,11 +823,24 @@ export default function BotSwarmModal({
                 </Stack>
 
                 {/* UBICACIONES GEOGRÁFICAS */}
-                <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-                  <PublicIcon fontSize="small" color="success" />
-                  <Typography variant="subtitle2" fontWeight={700}>
-                    3. Ubicaciones Geográficas (GPS, Zona Horaria e Idioma)
-                  </Typography>
+                <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
+                  <Stack direction="row" alignItems="center" spacing={1}>
+                    <PublicIcon fontSize="small" color="success" />
+                    <Typography variant="subtitle2" fontWeight={700}>
+                      3. Ubicaciones Geográficas (GPS, Zona Horaria e Idioma)
+                    </Typography>
+                  </Stack>
+                  <Button
+                    size="small"
+                    variant="text"
+                    color="success"
+                    startIcon={<AddIcon fontSize="small" />}
+                    onClick={() => abrirGestionTipo("ubicacion")}
+                    disabled={running}
+                    sx={{ textTransform: "none", fontWeight: 700, py: 0 }}
+                  >
+                    Gestionar
+                  </Button>
                 </Stack>
                 <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mb: 2 }}>
                   {(presets.geo_presets || []).map((geo) => {
@@ -781,11 +859,24 @@ export default function BotSwarmModal({
                 </Stack>
 
                 {/* DISPOSITIVOS */}
-                <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-                  <DevicesIcon fontSize="small" color="secondary" />
-                  <Typography variant="subtitle2" fontWeight={700}>
-                    4. Dispositivos (Viewport y User-Agent en Playwright)
-                  </Typography>
+                <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
+                  <Stack direction="row" alignItems="center" spacing={1}>
+                    <DevicesIcon fontSize="small" color="secondary" />
+                    <Typography variant="subtitle2" fontWeight={700}>
+                      4. Dispositivos (Viewport y User-Agent en Playwright)
+                    </Typography>
+                  </Stack>
+                  <Button
+                    size="small"
+                    variant="text"
+                    color="secondary"
+                    startIcon={<AddIcon fontSize="small" />}
+                    onClick={() => abrirGestionTipo("dispositivo")}
+                    disabled={running}
+                    sx={{ textTransform: "none", fontWeight: 700, py: 0 }}
+                  >
+                    Gestionar
+                  </Button>
                 </Stack>
                 <Stack direction="row" flexWrap="wrap" gap={1}>
                   {(presets.device_presets || []).map((dev) => {
@@ -1182,11 +1273,20 @@ export default function BotSwarmModal({
                   </Stack>
                 </Stack>
 
-                {/* FORMULARIO ALTA RÁPIDA */}
+                {/* FORMULARIO ALTA / EDICIÓN RÁPIDA */}
                 <Paper variant="outlined" sx={{ p: 1.5, mb: 2, borderRadius: 1.5 }}>
-                  <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ display: "block", mb: 1 }}>
-                    + Agregar nuevo perfil de {tipoCatalogo === "red" ? "Red" : tipoCatalogo === "ubicacion" ? "Ubicación Geográfica" : "Dispositivo"}
-                  </Typography>
+                  <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+                    <Typography variant="caption" fontWeight={700} color={editingPerfilId ? "primary" : "text.secondary"}>
+                      {editingPerfilId
+                        ? `Editando perfil #${editingPerfilId} (${nuevoPerfil.clave})`
+                        : `+ Agregar nuevo perfil de ${tipoCatalogo === "red" ? "Red" : tipoCatalogo === "ubicacion" ? "Ubicación Geográfica" : "Dispositivo"}`}
+                    </Typography>
+                    {editingPerfilId && (
+                      <Button size="small" onClick={handleCancelarEdicionPerfil} sx={{ textTransform: "none", py: 0 }}>
+                        Cancelar edición
+                      </Button>
+                    )}
+                  </Stack>
                   <Grid container spacing={1.2} alignItems="center">
                     <Grid item xs={12} sm={4}>
                       <TextField
@@ -1324,14 +1424,14 @@ export default function BotSwarmModal({
                       <Button
                         fullWidth
                         variant="contained"
-                        color="secondary"
+                        color={editingPerfilId ? "primary" : "secondary"}
                         size="small"
-                        startIcon={<AddIcon />}
+                        startIcon={editingPerfilId ? <SaveIcon /> : <AddIcon />}
                         onClick={handleCrearPerfil}
                         disabled={savingConfig || !nuevoPerfil.etiqueta.trim()}
                         sx={{ height: 40, textTransform: "none", fontWeight: 700 }}
                       >
-                        Agregar
+                        {editingPerfilId ? "Guardar" : "Agregar"}
                       </Button>
                     </Grid>
                   </Grid>
@@ -1346,7 +1446,7 @@ export default function BotSwarmModal({
                         <TableCell>Etiqueta</TableCell>
                         <TableCell>Parámetros Técnicos</TableCell>
                         <TableCell align="center">Activo</TableCell>
-                        <TableCell align="center">Eliminar</TableCell>
+                        <TableCell align="center">Acciones</TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
@@ -1361,7 +1461,7 @@ export default function BotSwarmModal({
                           resumenCfg = `${c.viewport?.width || 1366}x${c.viewport?.height || 820} · ${c.is_mobile ? "Móvil" : "Escritorio"}`;
                         }
                         return (
-                          <TableRow key={p.id} hover>
+                          <TableRow key={p.id} hover selected={editingPerfilId === p.id}>
                             <TableCell>
                               <code>{p.clave}</code>
                             </TableCell>
@@ -1380,14 +1480,26 @@ export default function BotSwarmModal({
                               />
                             </TableCell>
                             <TableCell align="center">
-                              <IconButton
-                                size="small"
-                                color="error"
-                                onClick={() => handleEliminarPerfil(p.id)}
-                                disabled={savingConfig}
-                              >
-                                <DeleteOutlineIcon fontSize="small" />
-                              </IconButton>
+                              <Tooltip title="Editar perfil">
+                                <IconButton
+                                  size="small"
+                                  color="primary"
+                                  onClick={() => handleIniciarEdicionPerfil(p)}
+                                  disabled={savingConfig}
+                                >
+                                  <EditIcon fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
+                              <Tooltip title="Eliminar perfil">
+                                <IconButton
+                                  size="small"
+                                  color="error"
+                                  onClick={() => handleEliminarPerfil(p.id)}
+                                  disabled={savingConfig}
+                                >
+                                  <DeleteOutlineIcon fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
                             </TableCell>
                           </TableRow>
                         );
