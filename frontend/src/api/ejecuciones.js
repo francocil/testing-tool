@@ -123,3 +123,45 @@ export const ejecutarEnjambreBots = async (casoId, payload) => {
   });
   return data;
 };
+
+export const listarPerfilesBot = async (tipo = null) => {
+  const { data } = await api.get("/ejecuciones/enjambre/perfiles", {
+    params: tipo ? { tipo } : {},
+  });
+  return data;
+};
+
+export const crearPerfilBot = async (payload) => {
+  const { data } = await api.post("/ejecuciones/enjambre/perfiles", payload);
+  return data;
+};
+
+export const actualizarPerfilBot = async (perfilId, payload) => {
+  const { data } = await api.put(`/ejecuciones/enjambre/perfiles/${perfilId}`, payload);
+  return data;
+};
+
+export const eliminarPerfilBot = async (perfilId) => {
+  const { data } = await api.delete(`/ejecuciones/enjambre/perfiles/${perfilId}`);
+  return data;
+};
+
+export const actualizarLimitesBot = async (payload) => {
+  const { data } = await api.put("/ejecuciones/enjambre/limites", payload);
+  return data;
+};
+
+export const listarEscenariosBot = async (casoId) => {
+  const { data } = await api.get(`/ejecuciones/caso/${casoId}/enjambre/escenarios`);
+  return data;
+};
+
+export const guardarEscenarioBot = async (casoId, payload) => {
+  const { data } = await api.post(`/ejecuciones/caso/${casoId}/enjambre/escenarios`, payload);
+  return data;
+};
+
+export const eliminarEscenarioBot = async (escenarioId) => {
+  const { data } = await api.delete(`/ejecuciones/enjambre/escenarios/${escenarioId}`);
+  return data;
+};

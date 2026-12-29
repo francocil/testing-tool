@@ -534,9 +534,9 @@ from pydantic import BaseModel, Field
 
 
 class EnjambreBotsRequest(BaseModel):
-    cantidad_bots: int = Field(default=3, ge=1, le=30)
-    concurrencia_max: int = Field(default=3, ge=1, le=10)
-    ramp_up_ms: int = Field(default=400, ge=0, le=10000)
+    cantidad_bots: int = Field(default=3, ge=1, le=200)
+    concurrencia_max: int = Field(default=3, ge=1, le=50)
+    ramp_up_ms: int = Field(default=400, ge=0, le=60000)
     entorno_id: Optional[int] = None
     perfiles_red: list[str] = Field(default_factory=lambda: ["fibra", "4g", "3g"])
     ubicaciones: list[str] = Field(default_factory=lambda: ["tucuman_capital", "tafi_del_valle"])
@@ -545,14 +545,155 @@ class EnjambreBotsRequest(BaseModel):
     pool_credenciales: list[dict[str, str]] = Field(default_factory=list)
 
 
+class BotPerfilCreateRequest(BaseModel):
+    tipo: str  # 'red' | 'ubicacion' | 'dispositivo'
+    clave: Optional[str] = None
+    etiqueta: str
+    config_json: dict = Field(default_factory=dict)
+    activo: bool = True
+    orden: int = 100
+
+
+class BotPerfilUpdateRequest(BaseModel):
+    etiqueta: Optional[str] = None
+    config_json: Optional[dict] = None
+    activo: Optional[bool] = None
+    orden: Optional[int] = None
+
+
+class BotLimitesUpdateRequest(BaseModel):
+    max_playwright: Optional[int] = Field(default=None, ge=1, le=50)
+    max_concurrencia_playwright: Optional[int] = Field(default=None, ge=1, le=20)
+    max_api: Optional[int] = Field(default=None, ge=1, le=200)
+    max_concurrencia_api: Optional[int] = Field(default=None, ge=1, le=50)
+    max_ramp_up_ms: Optional[int] = Field(default=None, ge=0, le=60000)
+
+
+class BotEscenarioSaveRequest(BaseModel):
+    escenario_id: Optional[int] = None
+    nombre: str
+    config_json: dict = Field(default_factory=dict)
+
+
 @router.get(
     "/enjambre/presets",
     response_model=dict,
     dependencies=[Depends(require_permission("ejecucion_ver_todos"))],
 )
-def listar_presets_enjambre():
+def listar_presets_enjambre(db: Session = Depends(get_db)):
     from services.bot_swarm_service import obtener_presets_enjambre
-    return obtener_presets_enjambre()
+    return obtener_presets_enjambre(db)
+
+
+@router.get(
+    "/enjambre/perfiles",
+    response_model=list[dict],
+    dependencies=[Depends(require_permission("ejecucion_ver_todos"))],
+)
+def api_listar_perfiles_bot(tipo: Optional[str] = None, db: Session = Depends(get_db)):
+    from services.bot_swarm_service import listar_perfiles_bot
+    return listar_perfiles_bot(db, tipo=tipo)
+
+
+@router.post(
+    "/enjambre/perfiles",
+    response_model=dict,
+    dependencies=[Depends(require_permission("ejecucion_ejecutar"))],
+)
+def api_crear_perfil_bot(payload: BotPerfilCreateRequest, db: Session = Depends(get_db)):
+    from services.bot_swarm_service import crear_perfil_bot
+    return crear_perfil_bot(
+        db=db,
+        tipo=payload.tipo,
+        etiqueta=payload.etiqueta,
+        config_json=payload.config_json,
+        clave=payload.clave,
+        activo=payload.activo,
+        orden=payload.orden,
+    )
+
+
+@router.put(
+    "/enjambre/perfiles/{perfil_id}",
+    response_model=dict,
+    dependencies=[Depends(require_permission("ejecucion_ejecutar"))],
+)
+def api_actualizar_perfil_bot(
+    perfil_id: int,
+    payload: BotPerfilUpdateRequest,
+    db: Session = Depends(get_db),
+):
+    from services.bot_swarm_service import actualizar_perfil_bot
+    return actualizar_perfil_bot(
+        db=db,
+        perfil_id=perfil_id,
+        etiqueta=payload.etiqueta,
+        config_json=payload.config_json,
+        activo=payload.activo,
+        orden=payload.orden,
+    )
+
+
+@router.delete(
+    "/enjambre/perfiles/{perfil_id}",
+    response_model=dict,
+    dependencies=[Depends(require_permission("ejecucion_ejecutar"))],
+)
+def api_eliminar_perfil_bot(perfil_id: int, db: Session = Depends(get_db)):
+    from services.bot_swarm_service import eliminar_perfil_bot
+    return eliminar_perfil_bot(db, perfil_id)
+
+
+@router.put(
+    "/enjambre/limites",
+    response_model=dict,
+    dependencies=[Depends(require_permission("ejecucion_ejecutar"))],
+)
+def api_actualizar_limites_bot(payload: BotLimitesUpdateRequest, db: Session = Depends(get_db)):
+    from services.bot_swarm_service import actualizar_limites_bots
+    return actualizar_limites_bots(db, payload.model_dump(exclude_none=True))
+
+
+@router.get(
+    "/caso/{caso_id}/enjambre/escenarios",
+    response_model=list[dict],
+    dependencies=[Depends(require_permission("ejecucion_ver_todos"))],
+)
+def api_listar_escenarios_bot(caso_id: int, db: Session = Depends(get_db)):
+    from services.bot_swarm_service import listar_escenarios_bot
+    return listar_escenarios_bot(db, caso_id)
+
+
+@router.post(
+    "/caso/{caso_id}/enjambre/escenarios",
+    response_model=dict,
+    dependencies=[Depends(require_permission("ejecucion_ejecutar"))],
+)
+def api_guardar_escenario_bot(
+    caso_id: int,
+    payload: BotEscenarioSaveRequest,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    from services.bot_swarm_service import guardar_escenario_bot
+    return guardar_escenario_bot(
+        db=db,
+        caso_id=caso_id,
+        nombre=payload.nombre,
+        config_json=payload.config_json,
+        usuario_id=current_user.id,
+        escenario_id=payload.escenario_id,
+    )
+
+
+@router.delete(
+    "/enjambre/escenarios/{escenario_id}",
+    response_model=dict,
+    dependencies=[Depends(require_permission("ejecucion_ejecutar"))],
+)
+def api_eliminar_escenario_bot(escenario_id: int, db: Session = Depends(get_db)):
+    from services.bot_swarm_service import eliminar_escenario_bot
+    return eliminar_escenario_bot(db, escenario_id)
 
 
 @router.post(

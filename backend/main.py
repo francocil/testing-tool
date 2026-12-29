@@ -56,6 +56,44 @@ async def startup_event():
                 CREATE INDEX IF NOT EXISTS ix_usuario_caso_usuario_id ON usuario_caso(usuario_id);
                 CREATE INDEX IF NOT EXISTS ix_usuario_caso_caso_id ON usuario_caso(caso_id);
             """))
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS bot_perfil (
+                    id SERIAL PRIMARY KEY,
+                    tipo VARCHAR(30) NOT NULL,
+                    clave VARCHAR(80) NOT NULL,
+                    etiqueta VARCHAR(160) NOT NULL,
+                    config_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+                    activo BOOLEAN NOT NULL DEFAULT TRUE,
+                    orden INTEGER NOT NULL DEFAULT 0,
+                    fecha_creacion TIMESTAMP DEFAULT now(),
+                    fecha_actualizacion TIMESTAMP DEFAULT now(),
+                    CONSTRAINT uq_bot_perfil_tipo_clave UNIQUE (tipo, clave)
+                );
+                CREATE INDEX IF NOT EXISTS ix_bot_perfil_tipo ON bot_perfil(tipo);
+            """))
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS bot_escenario (
+                    id SERIAL PRIMARY KEY,
+                    caso_id INTEGER NOT NULL REFERENCES caso_prueba(id) ON DELETE CASCADE,
+                    nombre VARCHAR(150) NOT NULL,
+                    config_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+                    creado_por INTEGER REFERENCES usuario(id) ON DELETE SET NULL,
+                    fecha_creacion TIMESTAMP DEFAULT now(),
+                    fecha_actualizacion TIMESTAMP DEFAULT now()
+                );
+                CREATE INDEX IF NOT EXISTS ix_bot_escenario_caso_id ON bot_escenario(caso_id);
+            """))
+        # Sembrar perfiles y parámetros de bots por defecto si aún no existen
+        try:
+            from db.session import SessionLocal
+            from services.bot_swarm_service import asegurar_config_bots_inicial
+            _db_seed = SessionLocal()
+            try:
+                asegurar_config_bots_inicial(_db_seed)
+            finally:
+                _db_seed.close()
+        except Exception as seed_exc:
+            print(f"[STARTUP] Aviso sembrando config inicial de bots: {seed_exc}")
     except Exception as exc:
         print(f"[STARTUP] Aviso al verificar columna detalle_adicional en tabla paso: {exc}")
     start_scheduler_worker()

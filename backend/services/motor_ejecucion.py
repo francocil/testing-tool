@@ -992,7 +992,11 @@ def _ejecutar_paso_automatico_real(
         bot_prof = ctx.get("_bot_profile") if isinstance(ctx.get("_bot_profile"), dict) else {}
         bot_proxy = (bot_prof.get("proxy") or "").strip() or None
         bot_net_key = (bot_prof.get("network_profile") or "sin_limite").strip().lower()
-        bot_net_cfg = NETWORK_PROFILES.get(bot_net_key, NETWORK_PROFILES["sin_limite"])
+        bot_net_cfg = (
+            bot_prof.get("network_config")
+            if isinstance(bot_prof.get("network_config"), dict)
+            else NETWORK_PROFILES.get(bot_net_key, NETWORK_PROFILES["sin_limite"])
+        )
         bot_lat_ms = int(bot_net_cfg.get("latency_ms") or 0)
         client_extra_kwargs: dict[str, Any] = {}
         if bot_proxy:
@@ -1662,9 +1666,21 @@ def _ejecutar_paso_ui_playwright(
         dev_key = (bot_prof.get("device") or parametros_json.get("ui_device") or "desktop").strip().lower()
         proxy_url = (bot_prof.get("proxy") or parametros_json.get("ui_proxy") or "").strip() or None
 
-        net_cfg = NETWORK_PROFILES.get(net_key, NETWORK_PROFILES["sin_limite"])
-        geo_cfg = GEO_PRESETS.get(geo_key) if geo_key else None
-        dev_cfg = DEVICE_PRESETS.get(dev_key, DEVICE_PRESETS["desktop"])
+        net_cfg = (
+            bot_prof.get("network_config")
+            if isinstance(bot_prof.get("network_config"), dict)
+            else NETWORK_PROFILES.get(net_key, NETWORK_PROFILES["sin_limite"])
+        )
+        geo_cfg = (
+            bot_prof.get("geo_config")
+            if isinstance(bot_prof.get("geo_config"), dict)
+            else (GEO_PRESETS.get(geo_key) if geo_key else None)
+        )
+        dev_cfg = (
+            bot_prof.get("device_config")
+            if isinstance(bot_prof.get("device_config"), dict)
+            else DEVICE_PRESETS.get(dev_key, DEVICE_PRESETS["desktop"])
+        )
 
         with sync_playwright() as pw:
             launch_kwargs: dict[str, Any] = {"headless": True}

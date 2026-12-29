@@ -267,6 +267,37 @@ PARAMETROS_SISTEMA = [
         "categoria": "SISTEMA",
         "descripcion": "URL base del frontend usada en enlaces de recuperación de contraseña."
     },
+    # ---------------- BOTS / USUARIOS VIRTUALES ----------------
+    {
+        "clave": "BOT_MAX_PLAYWRIGHT",
+        "valor": "10",
+        "categoria": "BOTS",
+        "descripcion": "Cantidad máxima de bots permitidos en un enjambre cuando el caso usa navegador Playwright."
+    },
+    {
+        "clave": "BOT_MAX_CONCURRENCIA_PLAYWRIGHT",
+        "valor": "5",
+        "categoria": "BOTS",
+        "descripcion": "Cantidad máxima de navegadores Playwright ejecutándose simultáneamente."
+    },
+    {
+        "clave": "BOT_MAX_API",
+        "valor": "30",
+        "categoria": "BOTS",
+        "descripcion": "Cantidad máxima de bots permitidos en un enjambre para casos API / SQL / Script."
+    },
+    {
+        "clave": "BOT_MAX_CONCURRENCIA_API",
+        "valor": "10",
+        "categoria": "BOTS",
+        "descripcion": "Cantidad máxima de bots API/SQL ejecutándose simultáneamente."
+    },
+    {
+        "clave": "BOT_MAX_RAMP_UP_MS",
+        "valor": "10000",
+        "categoria": "BOTS",
+        "descripcion": "Tiempo máximo de escalonamiento (ramp-up) en milisegundos entre bots."
+    },
 ]
 
 # Claves SMTP que se actualizan automáticamente si ya existían con valores viejos
