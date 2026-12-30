@@ -56,6 +56,7 @@ import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import RadioButtonUncheckedIcon from "@mui/icons-material/RadioButtonUnchecked";
+import ZoomInIcon from "@mui/icons-material/ZoomIn";
 
 import { ThemeModeContext } from "../../main";
 import {
@@ -177,7 +178,7 @@ const AYUDA_VISUAL = {
     "1. SELECCIÓN DE MODO: Elige entre Modo Claro (alto contraste diurno), Modo Oscuro (reposo visual) o Sincronizado con el Sistema Operativo.",
     "2. PRESETS TEMÁTICOS: Haz clic en cualquiera de las tarjetas temáticas para cargar una combinación cromática al instante. La tarjeta activa se identifica con un check circular y borde resaltado.",
     "3. AFINACIÓN DE COLOR Y PALETAS PERSONALIZADAS: Modifica libremente los códigos HEX de los colores Primario (Claro/Oscuro), Secundario y Fondo Oscuro, y presiona 'Guardar como Paleta' para sumarla como una nueva tarjeta reutilizable (puedes eliminar tus paletas personalizadas cuando quieras).",
-    "4. FAMILIA Y CURVATURA: Escoge la fuente tipográfica deseada y el radio de curvatura de bordes (desde bordes rectos de 4px hasta redondeados de 16px).",
+    "4. FAMILIA, CURVATURA Y ZOOM INICIAL: Escoge la fuente tipográfica deseada, el radio de curvatura de bordes (4px a 16px) y el porcentaje de Zoom / Escala inicial (75% a 125%) con la barra deslizable para que la aplicación arranque con el tamaño ideal para tu pantalla.",
     "5. INSPECCIÓN Y BANCO DE PRUEBAS: Revisa el visualizador del balance 60-30-10 y comprueba en vivo los botones, chips PASS/FAIL e inputs reactivos.",
     "6. RESTABLECIMIENTO: En cualquier momento puedes pulsar 'Restablecer Valores Institucionales' para volver a la configuración nativa del Gobierno de Tucumán."
   ],
@@ -1520,6 +1521,80 @@ export default function ConfiguracionVisual() {
                 );
               })}
             </Grid>
+          </Paper>
+
+          {/* ZOOM / ESCALA INICIAL DE LA APLICACIÓN */}
+          <Paper elevation={2} sx={{ p: 3, borderRadius: 3 }}>
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              justifyContent="space-between"
+              alignItems={{ xs: "flex-start", sm: "center" }}
+              spacing={1.5}
+              mb={1.5}
+            >
+              <Box>
+                <Typography
+                  variant="subtitle1"
+                  fontWeight={700}
+                  color="primary"
+                  sx={{ display: "flex", alignItems: "center", gap: 1 }}
+                >
+                  <ZoomInIcon fontSize="small" /> Zoom / Escala Inicial de la Aplicación
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Definí el porcentaje de zoom con el que arranca la aplicación al iniciar (se aplica en tiempo real y queda guardado).
+                </Typography>
+              </Box>
+              <Chip
+                label={`${visualConfig.zoomPercent || 100}%`}
+                color="primary"
+                sx={{ fontWeight: 800, fontSize: "0.95rem", px: 1 }}
+              />
+            </Stack>
+
+            <Box sx={{ px: 2, pt: 1, pb: 1 }}>
+              <Slider
+                value={Number(visualConfig.zoomPercent) || 100}
+                min={75}
+                max={125}
+                step={5}
+                valueLabelDisplay="auto"
+                valueLabelFormat={(v) => `${v}%`}
+                marks={[
+                  { value: 75, label: "75%" },
+                  { value: 85, label: "85%" },
+                  { value: 90, label: "90%" },
+                  { value: 100, label: "100%" },
+                  { value: 110, label: "110%" },
+                  { value: 125, label: "125%" },
+                ]}
+                onChange={(_, val) => updateVisualConfig({ zoomPercent: Number(val) })}
+              />
+            </Box>
+
+            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mt: 2 }}>
+              {[
+                { val: 80, label: "80% (Compacto)" },
+                { val: 85, label: "85%" },
+                { val: 90, label: "90% (Recomendado)" },
+                { val: 100, label: "100% (Normal)" },
+                { val: 110, label: "110% (Grande)" },
+              ].map((preset) => {
+                const active = (Number(visualConfig.zoomPercent) || 100) === preset.val;
+                return (
+                  <Chip
+                    key={preset.val}
+                    label={preset.label}
+                    size="small"
+                    clickable
+                    color={active ? "primary" : "default"}
+                    variant={active ? "filled" : "outlined"}
+                    onClick={() => updateVisualConfig({ zoomPercent: preset.val })}
+                    sx={{ fontWeight: 600 }}
+                  />
+                );
+              })}
+            </Stack>
           </Paper>
 
           {/* MUESTRARIO TIPOGRÁFICO EN TIEMPO REAL */}

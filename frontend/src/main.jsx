@@ -69,6 +69,13 @@ function AppThemeProvider({ children }) {
     localStorage.setItem("themeMode", mode);
   }, [mode]);
 
+  // Aplicar zoom / escala global de la aplicación al iniciar y al cambiar
+  useEffect(() => {
+    const rawZoom = Number(visualConfig?.zoomPercent);
+    const safeZoom = Number.isFinite(rawZoom) ? Math.max(70, Math.min(130, rawZoom)) : 100;
+    document.documentElement.style.zoom = safeZoom === 100 ? "" : `${safeZoom}%`;
+  }, [visualConfig?.zoomPercent]);
+
   // Cargar dinámicamente fuente de Google Fonts si el usuario eligió una tipografía personalizada
   useEffect(() => {
     const fontName = visualConfig?.customGoogleFont;

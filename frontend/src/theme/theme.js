@@ -114,6 +114,7 @@ export const DEFAULT_VISUAL_CONFIG = {
   darkSidebar: "#0A0A0A",
   fontFamily: "Roboto, sans-serif",
   borderRadius: 8,
+  zoomPercent: 100,
 };
 
 export const getTheme = (mode = systemMode, customConfig = {}) => {
