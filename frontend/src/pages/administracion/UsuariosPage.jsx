@@ -26,13 +26,13 @@ const AYUDA_USUARIOS = {
   icon: <PersonIcon color="primary" fontSize="large" />,
 
   data: {
-    significado: "Un Usuario es la cuenta de acceso individual utilizada para iniciar sesión en la plataforma mediante credenciales seguras (email y contraseña hash). Cada usuario está vinculado opcionalmente a un Agente del organigrama y posee uno o más Roles con permisos específicos.",
+    significado: "Un Usuario es la cuenta de acceso individual utilizada para iniciar sesión en la plataforma mediante credenciales seguras (email y contraseña hash). Todo nuevo usuario parte obligatoriamente de una persona física (Agente) existente del organigrama y posee uno o más Roles con permisos específicos.",
 
     uso: [
-      "Presiona 'Nuevo Usuario' para crear una cuenta de acceso independiente o ligada a un Agente.",
-      "Asigna el nombre, email corporativo, contraseña inicial y opcionalmente su Chat ID de Telegram.",
-      "Usa el botón 'Gestionar Roles' (icono de escudo/engranaje) en la grilla para otorgar roles (ADMINISTRADOR, TESTER, DESARROLLADOR, etc.).",
-      "Si el usuario cambia de funciones, puedes editar sus datos o pausar su acceso mediante el switch de Estado (ACTIVO / INACTIVO)."
+      "Presiona 'Nuevo Usuario' y buscá por apellido, nombre, DNI o correo a la persona física (Agente) que aún no tiene cuenta.",
+      "El Nombre Completo y el Correo Electrónico se completan automáticamente desde la ficha del Agente en modo solo lectura; solo definís la contraseña inicial y el Chat ID de Telegram opcional.",
+      "Si la persona no figura en el buscador, usá el acceso rápido 'Dar de alta en Agentes' para registrarla primero.",
+      "Usa el botón 'Gestionar Roles' (icono de escudo/engranaje) en la grilla para otorgar roles (ADMINISTRADOR, TESTER, DESARROLLADOR, etc.)."
     ],
 
     donde: [
@@ -330,6 +330,7 @@ export default function UsuariosPage() {
       {showUserForm && (
         <UserForm
           user={selectedUser}
+          existingUsers={usuarios}
           onClose={() => setShowUserForm(false)}
           onSaved={() => {
             setShowUserForm(false);

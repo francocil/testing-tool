@@ -12,6 +12,7 @@ import {
 } from "@mui/material";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import AccountCircleIcon from "@mui/icons-material/AccountCircle";
+import PersonIcon from "@mui/icons-material/Person";
 import PersonAddIcon from "@mui/icons-material/PersonAdd";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
@@ -29,6 +30,7 @@ import {
 import { getReparticiones } from "../../api/reparticiones";
 import { getDirecciones } from "../../api/direcciones";
 import { getAreas } from "../../api/areas";
+import { getUsuarios } from "../../api/usuario";
 import UserForm from "./UserForm";
 import usePermission from "/src/hooks/usePermission";
 
@@ -114,6 +116,17 @@ const Agentes = () => {
   // Task 58: Crear usuario desde agente
   const [showUserForm, setShowUserForm] = useState(false);
   const [prefilledAgente, setPrefilledAgente] = useState(null);
+  const [usuarios, setUsuarios] = useState([]);
+
+  const usuariosPorAgente = useMemo(() => {
+    const map = new Map();
+    (usuarios || []).forEach((u) => {
+      if (u.agente_id != null) {
+        map.set(u.agente_id, u);
+      }
+    });
+    return map;
+  }, [usuarios]);
 
   const validarCuil = (cuil) => {
     if (!cuil) return false;
@@ -137,12 +150,14 @@ const Agentes = () => {
     const load = async () => {
       setLoading(true);
       try {
-        const [ags, reps] = await Promise.all([
+        const [ags, reps, usrs] = await Promise.all([
           getAgentes(),
           getReparticiones(),
+          getUsuarios().catch(() => []),
         ]);
         setAgentes(ags || []);
         setReparticiones(reps || []);
+        setUsuarios(Array.isArray(usrs) ? usrs : []);
       } catch (err) {
         console.error("Error al cargar agentes iniciales:", err);
       } finally {
@@ -584,17 +599,40 @@ const Agentes = () => {
                 <TableCell>{a.email}</TableCell>
                 <TableCell align="right">
                   <Stack direction="row" spacing={0.5} justifyContent="flex-end">
-                    {puedeCrear && (
-                      <Tooltip title="Crear cuenta de usuario">
-                        <IconButton
-                          size="small"
-                          color="primary"
-                          onClick={() => handleOpenCreateUser(a)}
-                        >
-                          <PersonAddIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    )}
+                    {puedeCrear && (() => {
+                      const usuarioAsignado = usuariosPorAgente.get(a.id);
+                      if (usuarioAsignado) {
+                        return (
+                          <Tooltip title={`Ya tiene usuario asignado (${usuarioAsignado.email})`}>
+                            <span>
+                              <IconButton
+                                size="small"
+                                disabled
+                                sx={{
+                                  "&.Mui-disabled": {
+                                    color: "success.main",
+                                    opacity: 0.85,
+                                  },
+                                }}
+                              >
+                                <PersonIcon fontSize="small" />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                        );
+                      }
+                      return (
+                        <Tooltip title="Crear cuenta de usuario">
+                          <IconButton
+                            size="small"
+                            color="primary"
+                            onClick={() => handleOpenCreateUser(a)}
+                          >
+                            <PersonAddIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      );
+                    })()}
 
                     {puedeVer && (
                       <Tooltip title="Ver Detalle">
@@ -983,8 +1021,14 @@ const Agentes = () => {
         <UserForm
           prefilledAgente={prefilledAgente}
           onClose={() => setShowUserForm(false)}
-          onSaved={() => {
+          onSaved={async () => {
             setShowUserForm(false);
+            try {
+              const usrs = await getUsuarios();
+              setUsuarios(Array.isArray(usrs) ? usrs : []);
+            } catch {
+              // ignore
+            }
             alert("Usuario creado y vinculado exitosamente. Se envió un correo con el enlace para cambiar la contraseña.");
           }}
         />
